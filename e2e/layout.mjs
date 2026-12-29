@@ -77,6 +77,42 @@ export const INSPECT = `(() => {
   return out;
 })()`;
 
+/** Runs in the page: what each lane draws as inactive, and how faint it really is. */
+const IDLE = `(() => {
+  const short = id => id.split('|')[0];
+  const faint = el => Number(getComputedStyle(el).opacity) < 0.75;
+  const world = document.querySelector('.world');
+  const lane = key => (key.includes('/') ? Number(key.split('/')[0]) : 0);
+  const out = [];
+  const at = n => (out[n] ||= { nodes: [], edges: [] });
+  const wrong = [];
+  for (const el of world.querySelectorAll('.node')) {
+    const idle = el.classList.contains('idle');
+    const box = at(lane(el.dataset.box));
+    if (idle) box.nodes.push(short(el.dataset.node));
+    // Seen as well as named: fainter, and not by colour.
+    if (idle !== faint(el) || idle && getComputedStyle(el).borderTopStyle !== 'dashed') wrong.push(el.dataset.box);
+  }
+  for (const el of world.querySelectorAll('path.edge[data-edge]')) {
+    const idle = el.classList.contains('idle');
+    if (idle) at(Number(el.dataset.lane)).edges.push(el.dataset.edge.startsWith('s:')
+      ? el.dataset.edge.slice(2).split('>').map(short).join('>')
+      : 'r:' + el.dataset.edge.slice(2).split('|')[0] + '>' + el.dataset.edge.split('|')[1]);
+    // Faint, and broken into dashes: a solid line reads as one in use.
+    if (idle !== faint(el) || idle && getComputedStyle(el).strokeDasharray === 'none') wrong.push(el.dataset.edge);
+  }
+  return { lanes: out.map(l => ({ nodes: l.nodes.sort(), edges: l.edges.sort() })), wrong };
+})()`;
+
+/** A router under core-router that is inactive: its card, its model, their links; and who serves. */
+const under = (name, model, provider) => ({
+  nodes: [`r:${name}`, `m:${model}`, ...(provider ? [`p:${provider}`] : [])],
+  edges: [`r:${name}>${model}`, ...(provider ? [`m:${model}>p:${provider}`] : [])],
+});
+/** Links that are off or cannot answer are inactive themselves. */
+const links = (...edges) => ({ nodes: [], edges });
+const both = (...parts) => ({ nodes: parts.flatMap(p => p.nodes).sort(), edges: parts.flatMap(p => p.edges).sort() });
+
 export const clean = (found, where) => {
   assert.ok(found.edges > 0 && found.cards > 0, where);
   for (const kind of ['sharedEnds', 'overlapping', 'overflow', 'covered']) assert.deepEqual(found[kind].slice(0, 6), [], `${where}: ${kind}`);
@@ -156,6 +192,11 @@ export async function layoutChecks({ page, check, shots }) {
       assert.deepEqual(Object.values(cards).map(c => c[1]).sort(), ['1', '2', '3', '4', '5']);
     });
 
+    // The graph offers one way to start a router, on a wide screen and on a phone.
+    const starters = () => page.run(`[...document.querySelectorAll('button')].filter(b => b.getClientRects().length && /^(New router|Router|Nuevo router)$/.test(b.textContent.trim())).map(b => b.id)`);
+    const wideStarters = await starters();
+    check('the graph has a single "new router" button', () => assert.deepEqual(wideStarters, ['graph-new']));
+
     // Hover lights one path and dims the rest; so does keyboard focus.
     const lit = () => page.run(`(() => {
       const world = document.querySelector('.world');
@@ -173,6 +214,146 @@ export async function layoutChecks({ page, check, shots }) {
       assert.deepEqual(hover.lanes, ['0']);
       assert.ok(hover.lit.includes('r:core-router-codex') && !hover.lit.includes('r:core-router-fb') && !hover.lit.some((n) => n.startsWith('m:grok')), hover.lit.join());
     });
+
+    // A branch behind a link that carries nothing is inactive in that lane only.
+    const gemini = under('core-router-gemini', 'gemini-4-neon-xhigh', 'fake-google');
+    const codexOff = under('core-router-codex', 'gpt-6-codex-xhigh', 'fake-openai');
+    const offMain = links('r:core-router>core-router-gemini', 'r:core-router>core-router-codex');
+    const brokenFb = links('r:core-router-fb>core-router-gemini');
+    // Opacity fades; measure once the hover above has worn off.
+    await sleep(300);
+    const lanesIdle = await page.run(IDLE);
+    await page.screen(path.join(shots, 'idle-grouped-en-light.png'));
+    check('by router: what only switched-off or unanswerable links reach is faded, per lane', () => {
+      assert.deepEqual(lanesIdle.lanes, [both(gemini, codexOff, offMain), both(gemini, brokenFb)]);
+      assert.deepEqual(lanesIdle.wrong, []);
+    });
+    await page.tap('#arrange-combined');
+    await sleep(250);
+    const oneIdle = await page.run(IDLE);
+    await page.screen(path.join(shots, 'idle-combined-en-light.png'));
+    check('combined: faded only when no router reaches it by a live path', () => {
+      assert.deepEqual(oneIdle.lanes, [both(gemini, offMain, brokenFb)]);
+      assert.deepEqual(oneIdle.wrong, []);
+    });
+    await page.tap('#arrange-grouped');
+
+    // Highlighting works on top: the lit path stays apart, its inactive part still fainter.
+    const shades = () => page.run(`(() => {
+      const of = q => [...new Set([...document.querySelectorAll(q)].map(e => Number(getComputedStyle(e).opacity)))];
+      const node = '.world .node', edge = '.world path.edge[data-edge]';
+      return { live: of(node + '.lit:not(.idle)'), idle: of(node + '.lit.idle'), rest: of(node + ':not(.lit)'),
+        liveEdge: of(edge + '.lit:not(.idle):not(.off)'), idleEdge: of(edge + '.lit.idle'), restEdge: of(edge + ':not(.lit)') };
+    })()`);
+    const told = (s) => {
+      assert.deepEqual([s.live, s.liveEdge], [[1], [1]]);
+      for (const [idle, rest] of [[s.idle, s.rest], [s.idleEdge, s.restEdge]]) {
+        assert.ok(idle.length && Math.max(...idle) <= 0.75 && Math.min(...idle) > Math.max(...rest), JSON.stringify(s));
+      }
+    };
+    const top = await page.centre('.node[data-node="r:core-router"] .node-main');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: top[0], y: top[1] });
+    await sleep(300);
+    const hovered = await shades();
+    await page.screen(path.join(shots, 'idle-hover-en-light.png'));
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+    await page.run('document.getElementById("canvas").focus()');
+    await page.run('document.querySelector(\'.node[data-node="r:core-router"] .node-main\').focus({ focusVisible: true })');
+    await sleep(300);
+    const focusedOn = await shades();
+    await page.run('document.activeElement.blur()');
+    check('hover and focus still light the whole path, keeping its inactive part apart', () => {
+      told(hovered);
+      told(focusedOn);
+    });
+
+    // A live path to the same card keeps it, and who serves it, live in that lane.
+    await menu('.node[data-node="r:core-router"] .node-menu', 'add');
+    await dialogOpen();
+    await page.type('gpt-6-codex');
+    await page.tap('#dialog .option[data-name="gpt-6-codex-xhigh"]');
+    await page.tap('#confirm');
+    await staged();
+    await sleep(250);
+    const rejoined = await page.run(IDLE);
+    await page.tap('#step-back');
+    await page.idle();
+    check('a card that a live path also reaches stays live', () => {
+      assert.deepEqual(rejoined.lanes[0], both(gemini, offMain, { nodes: ['r:core-router-codex'], edges: ['r:core-router-codex>gpt-6-codex-xhigh'] }));
+    });
+
+    // Switched off by every parent, a router is still on and answers to its own name: in
+    // Combined it stays live, and only the links that are off fade.
+    await page.tap('.node[data-node="r:core-router-fb"] .node-main');
+    await page.idle();
+    await page.tap('#inspector li[data-member="core-router-codex"] .act-member-toggle');
+    await staged();
+    await page.press('Escape');
+    await page.tap('#arrange-combined');
+    await sleep(300);
+    const nowhere = await page.run(IDLE);
+    await page.tap('#arrange-grouped');
+    await page.tap('#step-back');
+    await page.idle();
+    check('combined keeps an enabled router live even when every parent switched it off', () => {
+      assert.deepEqual(nowhere.lanes, [both(gemini, offMain, brokenFb, links('r:core-router-fb>core-router-codex'))]);
+      assert.deepEqual(nowhere.wrong, []);
+    });
+
+    // Direct model members have rows in the panel, with their own actions.
+    const rows = await page.run('[...document.querySelectorAll("#palette li[data-model]")].map(l => l.dataset.parent + ">" + l.dataset.model)');
+    check('the routers panel lists direct model members under their router', () => {
+      assert.deepEqual(rows, ['core-router-claude>claude-opus-5-thinking-max', 'core-router-gemini>gemini-4-neon-xhigh',
+        'core-router-codex>gpt-6-codex-xhigh', 'core-router-fb>grok-4.7']);
+    });
+    const grok = '#palette li[data-model="grok-4.7"][data-parent="core-router-fb"]';
+    const count = () => page.run('document.querySelector(\'#palette li[data-item="core-router-fb"]\').textContent');
+    const untouched = read();
+    await menu(`${grok} .item-menu`, 'toggle');
+    await staged();
+    const parked = [await page.run(`document.querySelector('${grok}').className + ' ' + document.querySelector('${grok}').textContent`), await count(), read() === untouched];
+    await apply();
+    const silent = await proxy.chat('core-router-fb', 6);
+    await menu(`${grok} .item-menu`, 'toggle');
+    await staged();
+    await apply();
+    check('a model member is disabled and enabled from its row, through the staged flow', () => {
+      assert.match(parked[0], /off.*grok-4\.7.*off/);
+      assert.match(parked[1], /2 of 4/);
+      assert.ok(parked[2]);
+      assert.ok(!silent.includes('grok-4.7'), silent.join());
+      assert.equal(read(), untouched);
+    });
+    await page.screen(path.join(shots, 'panel-members-en-light.png'));
+    await menu(`${grok} .item-menu`, 'remove');
+    await staged();
+    const gone = !(await has(grok)) && read() === untouched;
+    await page.tap('#review');
+    await dialogOpen();
+    const diff = await page.run('document.getElementById("dialog").textContent');
+    await page.tap('#confirm');
+    await page.until('!document.getElementById("review") && !document.body.hasAttribute("aria-busy")', 'save');
+    await sleep(600);
+    const removed = await proxy.chat('core-router-fb', 6);
+    await page.tap('#undo');
+    await dialogOpen();
+    await page.tap('#confirm');
+    await page.until('!document.getElementById("undo") && !document.body.hasAttribute("aria-busy")', 'undo');
+    await sleep(600);
+    const restored = await has(grok);
+    check('a model member is removed from its row and brought back by undo', () => {
+      assert.ok(gone && restored);
+      assert.match(diff, /-\s+- name: grok-4\.7/);
+      assert.ok(!removed.includes('grok-4.7'), removed.join());
+      assert.equal(read(), untouched);
+    });
+    await page.tap(`${grok} .item-main`);
+    await page.idle();
+    const picked = await page.run('document.querySelector("#inspector h2").textContent');
+    check('a member row opens that membership', () => assert.equal(picked, 'core-router-fb → grok-4.7'));
+    await page.press('Escape');
+    // Going to a member moved the canvas; put it back.
+    await open(1440);
 
     // The panel lists routers inside their parents and every one has its actions.
     const tree = await page.run('[...document.querySelectorAll("#palette li[data-item] .item-menu")].map(b => (b.closest("li").dataset.parent || "") + ">" + b.closest("li").dataset.item)');
@@ -308,8 +489,11 @@ export async function layoutChecks({ page, check, shots }) {
 
     // A phone reaches the same actions.
     await open(390, { lang: 'es', theme: 'dark' });
+    await page.screen(path.join(shots, 'idle-narrow-es-dark.png'));
     await page.tap('#show-palette');
     await page.screen(path.join(shots, 'narrow-routers-panel.png'));
+    const phoneStarters = await starters();
+    check('on a phone too, also with the routers panel open', () => assert.deepEqual(phoneStarters, ['graph-new']));
     await menu(row('core-router'), 'nested');
     await dialogOpen();
     await page.screen(path.join(shots, 'narrow-nested-dialog.png'));

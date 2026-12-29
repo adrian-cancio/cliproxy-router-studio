@@ -139,9 +139,9 @@ body.graph-mode #bar { position: static; }
 .tier h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 12.5px; }
 
 :where(#palette) { display: flex; flex-direction: column; overflow: hidden; }
-.panel-head { display: flex; gap: 6px; margin-bottom: 6px; }
-#panel-new { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-@media (min-width: 900px) { #panel-new { background: none; color: var(--accent); } }
+/* Only a phone sheet has anything here: its close button. */
+.panel-head { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+@media (min-width: 900px) { .panel-head { display: none; } }
 #palette > input { width: 100%; min-width: 0; flex: none; }
 .items { overflow: auto; min-height: 0; flex: 1; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; scrollbar-color: var(--strong) transparent; }
 .items h3 { margin: 10px 0 4px; }
@@ -157,6 +157,9 @@ body.graph-mode #bar { position: static; }
 .item-text .muted { font-size: 11.5px; }
 .item-add, .item-menu { flex: none; border: 0; background: none; color: var(--accent); padding: 5px 7px; display: flex; align-items: center; }
 .items li.off .name { color: var(--muted); }
+.items .grip.blank { visibility: hidden; }
+/* As wide as a router's number, so names line up. */
+.items li[data-model] .item-main > .icon { margin: 0 4px; }
 .i-more { stroke-width: 2.6; }
 
 .hue-0 { --hue: var(--hue-0); } .hue-1 { --hue: var(--hue-1); } .hue-2 { --hue: var(--hue-2); }
@@ -227,6 +230,13 @@ body.graph-mode #bar { position: static; }
 .node.router.state-dead, .node.router.state-loop { border-left-color: var(--hue); }
 .node.state-dead .dot { background: var(--bad); }
 .node.dim.state-dead, .node.dim.state-loop { opacity: .7; }
+/* Behind a link that carries nothing: faded and dashed. Highlighting keeps the difference. */
+.node.idle { opacity: .6; border-style: dashed; }
+.node.idle.state-dead, .node.idle.state-loop { opacity: .7; }
+.node.idle.dim { opacity: .3; }
+.node.idle.state-ok:not(.selected):not(.pending-added):not(:hover) { border-color: var(--muted); }
+.node.router.idle.state-ok { border-left-color: var(--hue); }
+.world.spot .node.lit.idle { opacity: .65; }
 .node.state-loop { border-color: var(--bad); border-style: dashed; border-width: 2px; }
 .node.state-loop .node-meta { color: var(--bad); }
 .node.state-loop .dot { background: var(--bad); }
@@ -289,10 +299,18 @@ body.graph-mode #bar { position: static; }
 .from circle { fill: var(--hue); stroke: var(--canvas); stroke-width: 1.5; }
 .from text { fill: var(--card); font-size: 10px; font-weight: 700; }
 .tag.dim, .from.dim { opacity: .18; }
+.edge.idle { opacity: .35; }
+/* A link that works but that nothing gets to: no solid line, so it is not told by colour alone. */
+.edge.idle.ok:not(.backup), .edge.idle.serves { stroke-dasharray: 4 3; }
+.edge.idle.selected { opacity: .7; }
+.edge.idle.dim { opacity: .08; }
+/* The label on the link that is off or failing stays readable: it says why. */
+.tag.ok.idle:not(.pending-added), .from.idle { opacity: .4; }
 .world.spot .edge:not(.lit), .world.spot .halo:not(.lit) { opacity: .07; }
 .world.spot .tag:not(.lit), .world.spot .from:not(.lit) { opacity: .1; }
 .world.spot .edge.lit:not(.off) { opacity: 1; }
 .world.spot .edge.lit { stroke-width: 3; }
+.world.spot .edge.lit.idle { opacity: .55; }
 .world.spot .tag.lit, .world.spot .from.lit { opacity: 1; }
 @keyframes march { to { stroke-dashoffset: -30; } }
 @media (prefers-reduced-motion: reduce) { .edge.loop { animation: none; } .node, .edge { transition: none; } }

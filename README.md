@@ -23,12 +23,15 @@ The panel on the left lists your routers, each with what is inside it. The `⋯`
 | Put this router inside another… | The same from the other end; a loop needs a confirmation. |
 | Rename, Disable, Delete, Remove from parent | As named. |
 
-`+ New router` is at the top of the panel, on the graph and in the list view.
+Models listed directly by a router have their own row under it, with Disable, Enable and Remove.
+
+`+ New router` is at the top left of the graph, and in the list view.
 
 ## Using the graph
 
 - **Layout:** *By router* (default) gives each top router its own lane, with shared routers and models repeated and marked `⧉ shared`. *Combined* draws each once. The choice is remembered.
 - **Who connects what:** follow the colour, or read the number where several connections arrive at one card. `Used by` shows the routers that list a shared card; an outlined number means it lists it switched off. Hovering or focusing a card or connection lights its whole path.
+- **Not in use:** what can only be reached through a link that is off or cannot answer is faded and dashed. By router judges each lane on its own; Combined fades only what no enabled router gets to.
 - **State** is the line style and a symbol, never only colour: dotted `off`, `✕` cannot answer, `!` provider off, moving dashes `loop`, long dashes `backup`.
 - **Add a member:** drag a model or router onto a router (on touch, by its handle), or use `+` or the `⋯` menu, which work from the keyboard.
 - **Change or remove:** select a router, a connection, a model or a provider; the actions are in the details panel.
@@ -39,7 +42,7 @@ Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for what native routing can and 
 
 ## Compatibility
 
-Plugin ABI v1, plugin id `router-studio`. 0.3.0 is tested on Linux x86-64 with cliproxy-rs 0.4.8 and headless Chrome. CLIProxyAPI (Go) 8.0.35 was tested with 0.1.0 only. Other platforms and browsers are untested.
+Plugin ABI v1, plugin id `router-studio`. 0.3.1 is tested on Linux x86-64 with cliproxy-rs 0.4.8 and headless Chrome. CLIProxyAPI (Go) 8.0.35 was tested with 0.1.0 only. Other platforms and browsers are untested.
 
 ## Build
 
