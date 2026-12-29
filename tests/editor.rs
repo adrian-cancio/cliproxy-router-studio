@@ -1,0 +1,700 @@
+use router_studio::api::{Request, Response, preview};
+use router_studio::config::ListRef;
+use router_studio::edit::Op;
+use router_studio::model::{AuthFile, Inventory, Origin};
+use serde_json::json;
+
+const HOME: &str = include_str!("fixtures/two-level.yaml");
+const WEIRD: &str = include_str!("fixtures/weird.yaml");
+
+fn inventory() -> Inventory {
+    let file = |provider: &str, models: &[&str]| AuthFile {
+        provider: provider.into(),
+        disabled: false,
+        models: models.iter().map(|m| (*m).to_string()).collect(),
+    };
+    Inventory {
+        files: vec![
+            file(
+                "claude",
+                &["claude-opus-5", "core-router-claude", "claude-sonnet-5"],
+            ),
+            file("codex", &["gpt-5.5", "core-router-codex"]),
+            file("antigravity", &["gemini-3-pro", "core-router-gemini"]),
+        ],
+        catalogs: Default::default(),
+    }
+}
+
+fn run(yaml: &str, ops: Vec<Op>) -> Result<Response, String> {
+    preview(&Request {
+        yaml: yaml.into(),
+        inventory: inventory(),
+        origin: Origin {
+            host: "127.0.0.1".into(),
+            port: "8317".into(),
+        },
+        ops,
+        disk: None,
+        host_version: String::new(),
+        restore: None,
+    })
+}
+
+fn engine() -> ListRef {
+    ListRef::Compat { group: 0 }
+}
+
+fn member(list: ListRef, router: &str, model: &str, enabled: bool) -> Op {
+    Op::SetMember {
+        list,
+        router: router.into(),
+        model: model.into(),
+        enabled,
+    }
+}
+
+fn add(list: ListRef, router: &str, model: &str) -> Op {
+    Op::AddMember {
+        list,
+        router: router.into(),
+        model: model.into(),
+    }
+}
+
+fn comments(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.find('#').map(|i| l[i..].to_owned()))
+        .collect()
+}
+
+/// Every line of `a` is in `b`, in order, except the ones listed.
+fn kept(a: &str, b: &str, except: &[&str]) {
+    let mut rest = b.lines();
+    for line in a.lines().filter(|l| !except.contains(&l.trim())) {
+        assert!(rest.any(|x| x == line), "lost or moved: {line:?}\n{b}");
+    }
+}
+
+fn router<'a>(r: &'a Response, name: &str) -> &'a router_studio::model::Router {
+    r.view
+        .routers
+        .iter()
+        .find(|x| x.name == name)
+        .unwrap_or_else(|| panic!("no router {name}: {:?}", r.view.routers))
+}
+
+fn members(r: &Response, name: &str) -> Vec<(String, bool, &'static str)> {
+    router(r, name)
+        .members
+        .iter()
+        .map(|m| (m.name.clone(), m.enabled, m.status))
+        .collect()
+}
+
+fn warned(r: &Response, code: &str, name: &str) -> bool {
+    r.view
+        .warnings
+        .iter()
+        .any(|w| w.code == code && w.router == name)
+}
+
+#[test]
+fn reads_a_two_level_setup() {
+    let r = run(HOME, vec![]).unwrap();
+    assert!(!r.changed);
+    assert_eq!(r.yaml, HOME, "no change must be byte identical");
+    let names: Vec<_> = r.view.routers.iter().map(|r| r.name.as_str()).collect();
+    for n in [
+        "core-router",
+        "core-router-fb",
+        "core-router-claude",
+        "core-router-codex",
+        "core-router-gemini",
+    ] {
+        assert!(names.contains(&n), "{names:?}");
+    }
+    assert_eq!(
+        members(&r, "core-router"),
+        [
+            ("core-router-claude".into(), true, "router"),
+            ("core-router-gemini".into(), true, "router"),
+            // A commented-out member is shown, as disabled, in file order.
+            ("core-router-codex".into(), false, "disabled"),
+        ]
+    );
+    // A leftover comment that duplicates an active member is not listed twice.
+    assert_eq!(members(&r, "core-router-fb").len(), 4);
+    assert_eq!(
+        members(&r, "core-router-fb")[3],
+        ("grok-4.7".into(), true, "ok")
+    );
+    assert_eq!(
+        members(&r, "core-router-claude"),
+        [("claude-opus-5".into(), true, "ok")]
+    );
+    assert!(warned(&r, "single", "core-router-claude"));
+    assert!(warned(&r, "disabled", "core-router"));
+    assert!(!warned(&r, "single", "core-router"));
+    assert_eq!(r.view.settings.strategy, "weighted-round-robin");
+    assert!(r.view.settings.session_affinity);
+}
+
+#[test]
+fn add_disable_enable_remove_keep_every_other_line() {
+    let r = run(HOME, vec![add(engine(), "core-router", "grok-4.7")]).unwrap();
+    kept(HOME, &r.yaml, &[]);
+    assert_eq!(comments(&r.yaml), comments(HOME));
+    assert!(
+        r.yaml
+            .contains("        - name: grok-4.7\n          alias: core-router\n")
+    );
+
+    let off = run(
+        HOME,
+        vec![member(engine(), "core-router", "core-router-gemini", false)],
+    )
+    .unwrap();
+    assert!(
+        off.yaml.contains(
+            "        # - name: core-router-gemini # fast one\n        #   alias: core-router\n"
+        ),
+        "{}",
+        off.yaml
+    );
+    assert_eq!(
+        members(&off, "core-router")[1],
+        ("core-router-gemini".into(), false, "disabled")
+    );
+    // Restorable from the file alone, so from any browser; and back to the same bytes.
+    let on = run(
+        &off.yaml,
+        vec![member(engine(), "core-router", "core-router-gemini", true)],
+    )
+    .unwrap();
+    assert_eq!(on.yaml, HOME);
+
+    let gone = run(
+        HOME,
+        vec![Op::RemoveMember {
+            list: engine(),
+            router: "core-router".into(),
+            model: "core-router-gemini".into(),
+        }],
+    )
+    .unwrap();
+    kept(
+        HOME,
+        &gone.yaml,
+        &[
+            "- name: core-router-gemini # fast one",
+            "alias: core-router",
+        ],
+    );
+    assert!(gone.yaml.contains("# daily driver"));
+    assert!(
+        gone.yaml
+            .contains("        # - name: core-router-codex\n        #   alias: core-router-fb\n")
+    );
+}
+
+#[test]
+fn hand_commented_member_can_be_enabled() {
+    let r = run(
+        HOME,
+        vec![member(engine(), "core-router", "core-router-codex", true)],
+    )
+    .unwrap();
+    assert!(
+        r.yaml
+            .contains("        - name: core-router-codex\n          alias: core-router\n"),
+        "{}",
+        r.yaml
+    );
+    // Enabling what is already active changes nothing, leftover comment or not.
+    let r = run(
+        HOME,
+        vec![member(
+            engine(),
+            "core-router-fb",
+            "core-router-codex",
+            true,
+        )],
+    )
+    .unwrap();
+    assert_eq!(r.yaml, HOME);
+    let r = run(
+        HOME,
+        vec![member(
+            engine(),
+            "core-router-fb",
+            "core-router-codex",
+            false,
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        members(&r, "core-router-fb")
+            .iter()
+            .filter(|m| m.0 == "core-router-codex")
+            .count(),
+        1
+    );
+    assert!(
+        r.yaml
+            .contains("# out of quota until Monday\n        # - name: core-router-codex\n")
+    );
+}
+
+#[test]
+fn router_switch_restores_only_what_it_turned_off() {
+    let off = run(
+        HOME,
+        vec![Op::SetRouter {
+            router: "core-router-fb".into(),
+            enabled: false,
+        }],
+    )
+    .unwrap();
+    assert!(!router(&off, "core-router-fb").enabled);
+    assert!(warned(&off, "router-disabled", "core-router-fb"));
+    assert_eq!(router(&off, "core-router").members.len(), 3);
+    let on = run(
+        &off.yaml,
+        vec![Op::SetRouter {
+            router: "core-router-fb".into(),
+            enabled: true,
+        }],
+    )
+    .unwrap();
+    assert_eq!(on.yaml, HOME, "the member commented out before stays out");
+
+    // A login router, written inline.
+    let off = run(
+        HOME,
+        vec![Op::SetRouter {
+            router: "core-router-gemini".into(),
+            enabled: false,
+        }],
+    )
+    .unwrap();
+    assert!(
+        off.yaml
+            .contains("    antigravity: []\n      #~ - {name: gemini-3-pro"),
+        "{}",
+        off.yaml
+    );
+    let on = run(
+        &off.yaml,
+        vec![Op::SetRouter {
+            router: "core-router-gemini".into(),
+            enabled: true,
+        }],
+    )
+    .unwrap();
+    assert!(router(&on, "core-router-gemini").enabled);
+    assert_eq!(
+        members(&on, "core-router-gemini"),
+        [("gemini-3-pro".into(), true, "ok")]
+    );
+    assert!(on.yaml.contains("      - {name: gemini-3-pro, alias: core-router-gemini, fork: true, force-mapping: true}"), "{}", on.yaml);
+}
+
+#[test]
+fn rename_follows_references() {
+    let r = run(
+        HOME,
+        vec![Op::RenameRouter {
+            router: "core-router-claude".into(),
+            to: "brain".into(),
+            references: vec![0],
+        }],
+    )
+    .unwrap();
+    assert!(!r.yaml.contains("core-router-claude"), "{}", r.yaml);
+    assert_eq!(comments(&r.yaml), comments(HOME));
+    assert_eq!(
+        members(&r, "core-router")[0],
+        ("brain".into(), true, "router")
+    );
+    // The commented member follows its router's rename.
+    let r = run(
+        HOME,
+        vec![Op::RenameRouter {
+            router: "core-router-fb".into(),
+            to: "spare".into(),
+            references: vec![0],
+        }],
+    )
+    .unwrap();
+    assert!(
+        r.yaml
+            .contains("        # - name: core-router-codex\n        #   alias: spare\n"),
+        "{}",
+        r.yaml
+    );
+    assert!(
+        run(
+            HOME,
+            vec![Op::RenameRouter {
+                router: "core-router".into(),
+                to: "core-router-fb".into(),
+                references: vec![0]
+            }]
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn delete_keeps_prose_and_drops_references_on_request() {
+    let r = run(
+        HOME,
+        vec![Op::DeleteRouter {
+            router: "core-router-claude".into(),
+            drop_references: vec![0],
+        }],
+    )
+    .unwrap();
+    assert!(!r.yaml.contains("core-router-claude"), "{}", r.yaml);
+    assert!(r.yaml.contains("    claude: []"), "{}", r.yaml);
+    assert_eq!(comments(&r.yaml), comments(HOME));
+    assert!(
+        r.view
+            .routers
+            .iter()
+            .all(|x| x.name != "core-router-claude"),
+        "logins still list the old name"
+    );
+}
+
+#[test]
+fn creates_routers_in_logins_and_groups() {
+    let r = run(
+        HOME,
+        vec![
+            add(
+                ListRef::Oauth {
+                    channel: "claude".into(),
+                },
+                "cheap",
+                "claude-sonnet-5",
+            ),
+            add(engine(), "mix", "cheap"),
+            add(engine(), "mix", "grok-4.7"),
+        ],
+    )
+    .unwrap();
+    assert!(r.yaml.contains("      - name: claude-sonnet-5\n        alias: cheap\n        fork: true\n        force-mapping: true\n"), "{}", r.yaml);
+    assert_eq!(
+        members(&r, "mix"),
+        [
+            ("cheap".into(), true, "router"),
+            ("grok-4.7".into(), true, "ok")
+        ]
+    );
+    assert_eq!(comments(&r.yaml), comments(HOME));
+    let two = run(
+        HOME,
+        vec![add(
+            ListRef::Oauth {
+                channel: "claude".into(),
+            },
+            "core-router-claude",
+            "claude-sonnet-5",
+        )],
+    );
+    assert!(two.unwrap_err().contains("one model per alias"));
+}
+
+#[test]
+fn starts_from_an_empty_config() {
+    for empty in [
+        "",
+        "config-version: 8\n",
+        "# only a note\nconfig-version: 8\nserver:\n  port: 8317\n# bye\n",
+    ] {
+        let r = run(empty, vec![]).unwrap();
+        assert!(r.view.routers.is_empty() && r.view.groups.is_empty());
+        let r = run(
+            empty,
+            vec![
+                Op::CreateGroup {
+                    name: "routers".into(),
+                    base_url: "http://127.0.0.1:8317/v1".into(),
+                    priority: None,
+                },
+                add(engine(), "smart", "claude-opus-5"),
+                add(engine(), "smart", "gpt-5.5"),
+                add(
+                    ListRef::Oauth {
+                        channel: "codex".into(),
+                    },
+                    "fast",
+                    "gpt-5.5",
+                ),
+            ],
+        )
+        .unwrap();
+        assert_eq!(members(&r, "smart").len(), 2, "{}", r.yaml);
+        assert_eq!(members(&r, "fast").len(), 1, "{}", r.yaml);
+        kept(empty, &r.yaml, &[]);
+    }
+    let with_key = "access:\n  api-keys:\n    - dummy-client-key\n";
+    let r = run(
+        with_key,
+        vec![Op::CreateGroup {
+            name: "r".into(),
+            base_url: "http://127.0.0.1:8317/v1".into(),
+            priority: Some(-1),
+        }],
+    )
+    .unwrap();
+    assert!(r.yaml.contains("    - name: r\n      base-url: http://127.0.0.1:8317/v1\n      priority: -1\n      keys:\n        - api-key: dummy-client-key\n      models: []\n"), "{}", r.yaml);
+    assert!(
+        r.diff.iter().all(|l| !l.text.contains("dummy-client-key")),
+        "{:?}",
+        r.diff
+    );
+}
+
+#[test]
+fn cycles_nesting_and_inline_lists() {
+    let go = |ops| {
+        preview(&Request {
+            yaml: WEIRD.into(),
+            inventory: Inventory::default(),
+            origin: Origin::default(),
+            ops,
+            disk: None,
+            host_version: String::new(),
+            restore: None,
+        })
+    };
+    let r = go(vec![]).unwrap();
+    for n in ["a", "b", "c"] {
+        assert!(router(&r, n).in_cycle && router(&r, n).usable == 0);
+        assert!(warned(&r, "cycle", n) && warned(&r, "no-usable", n));
+    }
+    for n in ["top", "d1", "d2", "d3", "d4"] {
+        assert!(!router(&r, n).in_cycle);
+        assert_eq!(router(&r, n).usable, 1, "{n}");
+    }
+    assert!(warned(&r, "unavailable", "lonely"));
+    assert_eq!(router(&r, "pair").usable, 2);
+    assert_eq!(
+        members(&r, "parked-router"),
+        [("parked".into(), false, "disabled")]
+    );
+
+    let r = go(vec![add(ListRef::Compat { group: 1 }, "pair", "top")]).unwrap();
+    assert!(r.yaml.contains("    models:\n      - {name: leaf, alias: pair}\n      - {name: other, alias: pair}\n      - {name: top, alias: pair}\n"), "{}", r.yaml);
+    assert!(r.yaml.contains("# closes the loop"));
+    let r = go(vec![member(
+        ListRef::Compat { group: 2 },
+        "parked-router",
+        "parked",
+        true,
+    )])
+    .unwrap();
+    assert!(
+        r.yaml
+            .contains("    models:\n    - name: parked\n      alias: parked-router\n"),
+        "{}",
+        r.yaml
+    );
+}
+
+#[test]
+fn comments_at_column_zero_still_belong_to_their_list() {
+    // The proxy's v0 upload unindents comment lines.
+    let flat: String = HOME
+        .lines()
+        .map(|l| {
+            if l.trim_start().starts_with('#') {
+                format!("{}\n", l.trim_start())
+            } else {
+                format!("{l}\n")
+            }
+        })
+        .collect();
+    let r = run(&flat, vec![]).unwrap();
+    assert_eq!(
+        members(&r, "core-router")[2],
+        ("core-router-codex".into(), false, "disabled")
+    );
+    let r = run(
+        &flat,
+        vec![member(engine(), "core-router", "core-router-codex", true)],
+    )
+    .unwrap();
+    assert!(
+        r.yaml
+            .contains("\n        - name: core-router-codex\n          alias: core-router\n"),
+        "{}",
+        r.yaml
+    );
+}
+
+#[test]
+fn windows_line_endings_survive() {
+    let crlf = HOME.replace('\n', "\r\n");
+    let r = run(&crlf, vec![add(engine(), "core-router", "grok-4.7")]).unwrap();
+    assert!(!r.yaml.replace("\r\n", "").contains('\n'));
+    kept(HOME, &r.yaml.replace("\r\n", "\n"), &[]);
+}
+
+#[test]
+fn groups_can_be_disabled_and_ranked() {
+    let r = run(
+        HOME,
+        vec![
+            Op::SetGroup {
+                group: 1,
+                disabled: Some(true),
+                priority: None,
+            },
+            Op::SetGroup {
+                group: 0,
+                disabled: None,
+                priority: Some(5),
+            },
+        ],
+    )
+    .unwrap();
+    kept(HOME, &r.yaml, &[]);
+    assert!(warned(&r, "provider-disabled", "core-router-fb"));
+    assert_eq!(r.view.groups[0].priority, 5);
+    let back = run(
+        &r.yaml,
+        vec![Op::SetGroup {
+            group: 1,
+            disabled: Some(false),
+            priority: None,
+        }],
+    )
+    .unwrap();
+    assert!(back.yaml.contains("      disabled: false\n"));
+}
+
+#[test]
+fn preview_output_never_carries_secrets() {
+    let r = run(HOME, vec![add(engine(), "core-router", "grok-4.7")]).unwrap();
+    let shown = json!({"view": r.view, "diff": r.diff}).to_string();
+    for secret in [
+        "dummy-management-key",
+        "dummy-client-key",
+        "dummy-upstream-key",
+    ] {
+        assert!(!shown.contains(secret), "{shown}");
+    }
+}
+
+#[test]
+fn hostile_names_are_quoted_or_refused() {
+    assert!(run(HOME, vec![add(engine(), "x\ny", "grok-4.7")]).is_err());
+    assert!(run(HOME, vec![add(engine(), " x", "grok-4.7")]).is_err());
+    for name in ["a: b", "true", "1.5", "#x", "{y}", "- z", "o'q\"", "ñandú"] {
+        let r = run(HOME, vec![add(engine(), name, "grok-4.7")]).unwrap();
+        assert_eq!(
+            members(&r, name),
+            [("grok-4.7".into(), true, "ok")],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn anchors_are_left_alone() {
+    let yaml = "api-keys:\n  openai-compatibility:\n    - name: a\n      base-url: http://127.0.0.1:8317/v1\n      models: &m\n        - {name: x, alias: r}\n    - name: b\n      base-url: http://127.0.0.1:8317/v1\n      models: *m\n";
+    assert!(
+        run(yaml, vec![add(engine(), "r", "y")])
+            .unwrap_err()
+            .contains("anchors")
+    );
+    assert!(run(yaml, vec![add(ListRef::Compat { group: 1 }, "r", "y")]).is_err());
+}
+
+#[test]
+fn trailing_comments_are_left_out_of_rust_host_uploads() {
+    let request = |host: &str, ops| Request {
+        yaml: HOME.into(),
+        inventory: inventory(),
+        origin: Origin::default(),
+        ops,
+        disk: Some(HOME.into()),
+        host_version: host.into(),
+        restore: None,
+    };
+    let r = preview(&request(
+        "cliproxy-rs-0.4.8",
+        vec![add(engine(), "core-router", "grok-4.7")],
+    ))
+    .unwrap();
+    assert!(r.yaml.ends_with("# end of file\n"));
+    assert_eq!(format!("{}# end of file\n", r.upload), r.yaml);
+    let r = preview(&request("8.0.35", vec![])).unwrap();
+    assert_eq!(r.upload, HOME);
+}
+
+#[test]
+fn rename_leaves_unrelated_lists_and_provider_model_ids_alone() {
+    let yaml = "api-keys:\n  openai-compatibility:\n    - name: hub\n      base-url: http://127.0.0.1:8317/v1\n      models:\n        - {name: grok-4.7, alias: fast}\n        - {name: fast, alias: top}\n    - name: far\n      base-url: https://far.example.invalid/v1\n      models: [{name: fast, alias: other}]\n    - name: idle\n      base-url: https://idle.example.invalid/v1\n      models: []\n";
+    let r = run(
+        yaml,
+        vec![Op::RenameRouter {
+            router: "fast".into(),
+            to: "quick".into(),
+            references: vec![0],
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        r.yaml,
+        yaml.replace("alias: fast}", "alias: quick}")
+            .replace("{name: fast, alias: top}", "{name: quick, alias: top}")
+    );
+}
+
+#[test]
+fn a_noted_last_member_survives_unindented_comments() {
+    let yaml = "api-keys:\n  openai-compatibility:\n    - name: hub\n      base-url: http://127.0.0.1:8317/v1\n      models:\n        - {name: x, alias: r}\n# parked for now\n# - name: y\n#   alias: r\nrouting:\n  strategy: fill-first\n";
+    let r = run(yaml, vec![]).unwrap();
+    assert_eq!(members(&r, "r").len(), 2);
+    let r = run(yaml, vec![member(engine(), "r", "y", true)]).unwrap();
+    assert!(
+        r.yaml
+            .contains("        - name: y\n          alias: r\nrouting:"),
+        "{}",
+        r.yaml
+    );
+}
+
+#[test]
+fn router_switch_restores_an_ignored_login_duplicate() {
+    let yaml = "oauth:\n  model-alias:\n    claude:\n      - {name: one, alias: r}\n      - {name: two, alias: r}\n";
+    let off = run(
+        yaml,
+        vec![Op::SetRouter {
+            router: "r".into(),
+            enabled: false,
+        }],
+    )
+    .unwrap();
+    let on = run(
+        &off.yaml,
+        vec![Op::SetRouter {
+            router: "r".into(),
+            enabled: true,
+        }],
+    )
+    .unwrap();
+    assert_eq!(on.yaml, yaml);
+}
+
+#[test]
+fn one_model_served_by_two_providers_is_not_a_router() {
+    let yaml = "api-keys:\n  openai-compatibility:\n    - name: a\n      base-url: https://a.example.invalid/v1\n      models: [{name: m}]\n    - name: b\n      base-url: https://b.example.invalid/v1\n      models: [{name: m, alias: m}]\n";
+    let r = run(yaml, vec![]).unwrap();
+    assert!(r.view.routers.is_empty(), "{:?}", r.view.routers);
+}

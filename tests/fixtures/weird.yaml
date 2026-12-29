@@ -1,0 +1,31 @@
+config-version: 8
+server: {port: 9000}
+api-keys:
+  openai-compatibility:
+  - name: loop
+    base-url: http://localhost:9000/v1
+    keys: []
+    models:
+    - {name: b, alias: a}
+    - {name: c, alias: b}
+    - {name: a, alias: c} # closes the loop
+    - {name: d1, alias: top}
+    - {name: d2, alias: d1}
+    - {name: d3, alias: d2}
+    - {name: d4, alias: d3}
+    - {name: leaf, alias: d4}
+    - {name: nothing, alias: lonely}
+  - name: inline
+    base-url: http://localhost:9000/v1
+    keys: []
+    models: [{name: leaf, alias: pair}, {name: other, alias: pair}]
+  - name: blank
+    base-url: http://localhost:9000/v1
+    keys: []
+    models: []
+    # - name: parked
+    #   alias: parked-router
+  - name: far
+    base-url: https://far.example.invalid/v1
+    keys: []
+    models: [{name: leaf}, {name: other}]

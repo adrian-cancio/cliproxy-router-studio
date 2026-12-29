@@ -1,0 +1,53 @@
+# What native CLIProxy can and cannot do
+
+Router Studio only edits the proxy's own config, so it cannot do more than the proxy does. File references are to [cliproxy-rs v0.4.8](https://github.com/vayungodara/cliproxy-rs/tree/v0.4.8), under `crates/`. "Observed" means seen with real requests to fake upstreams on that binary.
+
+## What a router is
+
+| Building block | Behaviour | Evidence |
+| --- | --- | --- |
+| Several `models` entries with one `alias` in an OpenAI-compatible group | A pool. Each request starts at the next member; if a member fails, the following one is tried in the same request. | `cpa-core/src/registry/dynamic.rs:1810`, `cpa-server/src/dispatch.rs:1191`, observed |
+| A group whose `base-url` is the proxy itself | Routers of routers. Each level is a new HTTP request to the proxy. | observed |
+| `oauth.model-alias` | One model per alias and login channel. Further entries with the same alias are dropped. `fork` keeps the original name; `force-mapping` reports the alias in replies. | `cpa-core/src/registry/dynamic.rs:440` |
+| The same alias in two groups with different `priority` | The higher priority is used; the lower one only when it cannot answer. This is the only ordered fallback. | `cpa-core/src/config/credentials.rs:803`, observed |
+
+## Not supported natively
+
+- **No per-member weight.** `weight` belongs to credentials. Listing a member twice does not give it a bigger share (observed).
+- **No ordered fallback inside a pool.** Members rotate; the order in the file is not a preference.
+- **`routing.strategy` does not order pool members.** With `fill-first` they still rotate (observed). It chooses between credentials.
+- **Session affinity does not pin a pool member.** Two requests with the same `x-session-id` still alternated (observed). It binds sessions to credentials.
+- **No jump from one router to another on failure**, other than the priority tiers above or listing a router as a member of another.
+- **No per-member or per-router off switch.** Disabling comments the entry out (`# ` for a member, `#~ ` for a whole router). A provider group does have `disabled: true`.
+- **No cycle protection.** A router that reaches itself sends requests to itself until they fail; a two-router loop took about 30 seconds and hundreds of internal requests to answer 500 (observed). Router Studio warns before you apply one.
+
+## Behaviour worth knowing
+
+- A member that no provider offers is skipped silently while another member works.
+- After a failure the proxy may cool a member down and leave it out for a while, unless cooling is disabled.
+- A group that calls the proxy must use one of the proxy's client API keys. Router Studio copies the first one into a group it creates.
+
+## Limits of this editor
+
+- A routing group is recognised when its `base-url` is `localhost`, `127.0.0.1`, `::1`, `0.0.0.0` or the host you opened the page with, on the proxy's port. A container or LAN name that is neither shows as an ordinary provider.
+- Lists using YAML anchors, aliases or multi-line inline style are left for you to edit by hand.
+- Routing settings (strategy, affinity) are shown, not edited.
+- Weights, cooling, prefixes and excluded models are not edited.
+- What a login offers comes from the proxy's `auth-files` and `model-definitions` endpoints. A model the proxy lists can still be refused by the provider (plan or quota).
+- Models contributed by other plugins or remote catalogs are only known when a login lists them.
+- Commented-out members are recognised when written as a list item (`# - name: …` followed by `#   alias: …`).
+- Trailing comments inside a diff line are shown as `# …`, and unknown values as `•••`.
+
+## Keys
+
+The preview route receives the config, keys included, from your own browser through your own proxy. It keeps and logs nothing, and both hosts leave management requests out of request logging (`cpa-server/src/request_logging.rs`; Go `internal/api/middleware/request_logging.go`).
+
+## Saving
+
+Saving uses `PUT /v8/management/config.yaml` with `If-Match`, so a config changed since it was read is refused (HTTP 412). Undo is kept only in the open page, for the last apply.
+
+**cliproxy-rs 0.4.8** stores the upload as sent. It also appends the file's trailing comments to every upload (`cpa-server/src/management.rs:1191`); Router Studio leaves them out of the request so they are not duplicated. A change that would touch them is refused.
+
+**The Go CLIProxyAPI (8.0.35)** rewrites the whole file on every save, also from its own editor: it re-indents, expands inline entries and moves comments to the start of the line. Router Studio reads commented members either way. In one hand-made case it moved a comment block between the lines of the following entry; if the stored file differs from the preview, the page says so and offers undo.
+
+The stale-write check protects against changes made before the upload starts. It relies on the proxy's `If-Match` for anything in between.

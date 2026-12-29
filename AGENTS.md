@@ -1,0 +1,11 @@
+# Router Studio
+
+Management-only CLIProxy plugin: a visual router editor. Read `README.md` for the layout.
+
+- Declare only `management_api`. The plugin must never touch a model request.
+- Config changes go through the native Management API; never write the file directly.
+- Edits replace only their own lines. Every new operation needs a comment-preservation test.
+- Never show, log or persist keys; new diff output must stay covered by `secrets_never_show`.
+- Show in the UI only what native routing does; document gaps in `docs/LIMITATIONS.md`.
+- Checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, then `node e2e/{run,fixtures,stress}.mjs`.
+- Test only against throwaway proxies with fake data, never a real instance.

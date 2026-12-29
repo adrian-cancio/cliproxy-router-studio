@@ -1,0 +1,70 @@
+# Household gateway. Keep the comments: they are the documentation.
+config-version: 8
+
+server:
+  host: 127.0.0.1
+  port: 8317 # the public port
+
+management:
+  secret-key: dummy-management-key
+
+access:
+  api-keys:
+    - dummy-client-key # shared by the laptops
+
+oauth:
+  auth-dir: ~/auth
+  model-alias:
+    claude:
+      # the big one
+      - name: claude-opus-5
+        alias: core-router-claude
+        fork: true
+        force-mapping: true
+    codex:
+      - name: gpt-5.5
+        alias: core-router-codex
+        fork: true
+        force-mapping: true
+    antigravity:
+      - {name: gemini-3-pro, alias: core-router-gemini, fork: true, force-mapping: true}
+
+routing:
+  strategy: weighted-round-robin # per credential
+  session-affinity: true
+
+api-keys:
+  openai-compatibility:
+    - name: core-router-engine
+      base-url: http://127.0.0.1:8317/v1
+      keys:
+        - api-key: dummy-client-key
+      models:
+        # daily driver
+        - name: core-router-claude
+          alias: core-router
+        - name: core-router-gemini # fast one
+          alias: core-router
+        # - name: core-router-codex
+        #   alias: core-router
+        # out of quota until Monday
+        # - name: core-router-codex
+        #   alias: core-router-fb
+        # fallback set
+        - name: core-router-claude
+          alias: core-router-fb
+        - name: core-router-codex
+          alias: core-router-fb
+        - name: core-router-gemini
+          alias: core-router-fb
+        - name: grok-4.7
+          alias: core-router-fb
+    - name: grok
+      base-url: https://grok.example.invalid/v1
+      keys:
+        - api-key: dummy-upstream-key
+      models:
+        - name: grok-4.7
+          alias: grok-4.7
+
+# end of file
