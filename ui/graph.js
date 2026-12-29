@@ -16,7 +16,7 @@ Object.assign(T.en, {
   added: (m, r, w) => `Staged: add ${m} to ${r} (${w}). Nothing is saved until you apply.`, makesLoop: ' This creates a loop.', offTag: 'off', removing: 'removing',
   usedBy: 'Used by', accounts: (n, off) => (off ? `${off} of ${n} ${n === 1 ? 'account' : 'accounts'} disabled` : `${n} ${n === 1 ? 'account' : 'accounts'}`), noAccounts: 'no account',
   apiKey: 'API key', loginNode: 'account login', groupNode: 'provider', keyNode: 'API key',
-  kindRouter: 'router', kindModel: 'model', cannotShort: 'cannot answer', exists: n => `${n} already exists`, overview: 'Overview', problems: n => (n === 1 ? '1 problem' : `${n} problems`), nested: 'Nested routers',
+  kindRouter: 'router', kindModel: 'model', cannotShort: 'cannot answer', overview: 'Overview', problems: n => (n === 1 ? '1 problem' : `${n} problems`), nested: 'Nested routers',
   backup: 'backup', backupHint: 'Used only when every higher-priority group for this router cannot answer.',
   loop: 'loop', cannot: 'cannot answer', isNew: 'new', toDelete: 'to be removed', changed: 'changed',
   legend: 'Legend', lReady: 'ready', lBackup: 'backup tier', lOff: 'disabled by you', lBroken: 'cannot answer (✕)', lWarn: 'provider off (!)', lLoop: 'loop', lPending: 'pending change',
@@ -39,7 +39,7 @@ Object.assign(T.es, {
   added: (m, r, w) => `Pendiente: añadir ${m} a ${r} (${w}). No se guarda nada hasta aplicar.`, makesLoop: ' Esto crea un bucle.', offTag: 'apagado', removing: 'se quita',
   usedBy: 'Lo usan', accounts: (n, off) => (off ? `${off} de ${n} ${n === 1 ? 'cuenta desactivada' : 'cuentas desactivadas'}` : `${n} ${n === 1 ? 'cuenta' : 'cuentas'}`), noAccounts: 'sin cuenta',
   apiKey: 'clave API', loginNode: 'cuenta', groupNode: 'proveedor', keyNode: 'clave API',
-  kindRouter: 'router', kindModel: 'modelo', cannotShort: 'no puede responder', exists: n => `${n} ya existe`, overview: 'Resumen', problems: n => (n === 1 ? '1 problema' : `${n} problemas`), nested: 'Routers anidados',
+  kindRouter: 'router', kindModel: 'modelo', cannotShort: 'no puede responder', overview: 'Resumen', problems: n => (n === 1 ? '1 problema' : `${n} problemas`), nested: 'Routers anidados',
   backup: 'reserva', backupHint: 'Solo se usa cuando ningún grupo con más prioridad de este router puede responder.',
   loop: 'bucle', cannot: 'no puede responder', isNew: 'nuevo', toDelete: 'se quitará', changed: 'cambiado',
   legend: 'Leyenda', lReady: 'listo', lBackup: 'nivel de reserva', lOff: 'desactivado por ti', lBroken: 'no puede responder (✕)', lWarn: 'proveedor apagado (!)', lLoop: 'bucle', lPending: 'cambio pendiente',
@@ -361,23 +361,32 @@ function obviousList(router, valid) {
 }
 
 const listOption = l => h('option', { value: listKey(l) },
-  l.kind === 'compat' ? `${listLabel(l)} · ${t('priority').toLowerCase()} ${groupOf(l).priority}` : listLabel(l));
+  l.planned ? `${t('group')}: ${l.planned} · ${t('isNew')}` : l.kind === 'compat' ? `${listLabel(l)} · ${t('priority').toLowerCase()} ${groupOf(l).priority}` : listLabel(l));
 
-async function addToRouter(router, model) {
-  const valid = listsFor(router, model);
-  if (!valid.length) { say(() => T[lang].already(model, router), true); render(); return; }
+async function addToRouter(router, model, planned = null) {
+  const valid = listsWith(router, model, planned);
+  if (!valid.length && !couldGroup(router, model)) { say(() => T[lang].already(model, router), true); render(); return; }
   // A second copy in another list (a backup tier, say) is never chosen silently.
   const listed = preview.view.routers.find(r => lower(r.name) === lower(router))?.members.some(m => lower(m.name) === lower(model));
   let list = listed ? null : obviousList(router, valid);
   if (!list) {
-    const where = h('select', { id: 'where' }, valid.map(listOption));
-    if (!await dialog(`${model} → ${router}`, [h('label', {}, t('storedIn'), where)], t('add'))) return;
+    const where = h('select', { id: 'where' });
+    const update = () => {
+      const lists = listsWith(router, model, offer.plan() || planned);
+      fillLists(where, lists);
+      offer.show(!lists.length, !!routerNamed(model));
+    };
+    const offer = groupOffer(update);
+    update();
+    const yes = await dialog(`${model} → ${router}`, [h('label', {}, t('storedIn'), where), offer.box], t('add'),
+      () => stillMissing([!where.value && 'needWhere']));
+    if (!yes) return;
     list = JSON.parse(where.value);
   }
   if (!await loopAccepted(router, model)) return;
   G.selected = `r:${lower(router)}`;
   G.sheet = null;
-  await stage({ op: 'add_member', list, router, model }, addedNote(model, router, list));
+  await stage(addOps({ list, router, model }), addedNote(model, router, list));
 }
 
 /** A searchable listbox: arrows move, Enter confirms the dialog. */
@@ -426,46 +435,38 @@ const candidateRow = c => [icon(c.router ? 'router' : 'model'), h('span', { clas
 
 /** A searchable picker for a new member of `router`, or for a whole new router. */
 async function pickMember(router, preferred = '') {
-  if (!destinations().length) {
-    await dialog(t('newRouter'), [h('p', {}, t('needGroup')), newGroupForm(() => $('dialog').close())], t('ok'));
-    return;
-  }
-  const items = candidates().filter(c => !router || listsFor(router, c.name).length);
+  const items = candidates().filter(c => !router || canHold(router, c.name));
   const name = router ? null : h('input', { id: 'new-name', maxlength: 200, autocomplete: 'off', autofocus: true });
   const where = h('select', { id: 'where' });
   const list = searchList(items, candidateRow);
-  list.onchange(item => {
-    const valid = item ? listsFor(router || name.value.trim() || '\n', item.name) : [];
-    const keep = where.value;
-    where.replaceChildren(...valid.map(listOption));
-    const best = router && obviousList(router, valid);
-    if (best) where.value = listKey(best);
-    else if (valid.some(l => listKey(l) === keep)) where.value = keep;
-  });
   const warn = h('p', { class: 'alert', id: 'loop-warning', hidden: true });
-  list.onchange(item => {
-    const loops = !!item && !!(router || name.value.trim()) && wouldLoop(router || name.value.trim(), item.name);
+  const target = () => router || name.value.trim();
+  const update = () => {
+    const item = list.value();
+    const at = target() || '\n';
+    const valid = item ? listsWith(at, item.name, offer.plan()) : [];
+    fillLists(where, valid, router && obviousList(router, valid));
+    offer.show(!!item && !listsFor(at, item.name).length && couldGroup(at, item.name), item?.router);
+    const loops = !!item && !!target() && wouldLoop(target(), item.name);
     warn.hidden = !loops;
-    warn.textContent = loops ? T[lang].loopText(item.name, router || name.value.trim()) : '';
-  });
+    warn.textContent = loops ? T[lang].loopText(item.name, target()) : '';
+  };
+  const offer = groupOffer(update);
+  list.onchange(update);
   name?.addEventListener('input', list.refresh);
   list.fill();
   if (preferred) list.choose(items.find(c => c.name === preferred));
-  const body = [name && h('label', {}, t('name'), name), ...list.nodes, h('label', {}, t('storedIn'), where), warn, h('p', { class: 'hint' }, t('pool'))];
-  const yes = await dialog(router ? T[lang].addMemberTo(router) : t('newRouter'), body.filter(Boolean), router ? t('add') : t('create'));
+  const body = [name && h('label', {}, t('name'), name), ...list.nodes, h('label', {}, t('storedIn'), where), offer.box, warn, h('p', { class: 'hint' }, t('pool'))];
+  const yes = await dialog(router ? T[lang].addMemberTo(router) : t('newRouter'), body.filter(Boolean), router ? t('add') : t('create'),
+    () => stillMissing([!target() && 'needName', !list.value() && 'needMember', !where.value && 'needWhere'],
+      router ? '' : nameProblem(target(), list.value()?.name)));
   if (!yes) return;
-  const target = router || name.value.trim();
-  const item = list.value();
-  if (!target || !item || !where.value) { say(() => t('chooseFirst'), true); render(); return; }
-  if (!router && preview.view.routers.some(r => lower(r.name) === lower(target))) {
-    say(() => T[lang].exists(target), true);
-    render();
-    return;
-  }
-  G.selected = `r:${lower(target)}`;
-  G.sheet = null;
+  const into = target();
+  const model = list.value().name;
   const chosen = JSON.parse(where.value);
-  await stage({ op: 'add_member', list: chosen, router: target, model: item.name }, addedNote(item.name, target, chosen));
+  G.selected = `r:${lower(into)}`;
+  G.sheet = null;
+  await stage(addOps({ list: chosen, router: into, model }), addedNote(model, into, chosen));
 }
 
 /** Keyboard and click alternative to dragging a name from the palette. */
@@ -473,10 +474,15 @@ async function addName(model, ask = false) {
   const selected = !ask && G.selected?.startsWith('r:') && preview.view.routers.find(r => `r:${lower(r.name)}` === G.selected);
   if (selected) return addToRouter(selected.name, model);
   if (!preview.view.routers.length) return pickMember(null, model);
-  const items = preview.view.routers.filter(r => listsFor(r.name, model).length).map(r => ({ name: r.name }));
+  const items = preview.view.routers.filter(r => canHold(r.name, model)).map(r => ({ name: r.name }));
   const list = searchList(items, r => [icon('router'), h('span', { class: 'name' }, r.name)]);
+  const needs = () => !!list.value() && !listsFor(list.value().name, model).length;
+  const offer = groupOffer(() => {});
+  list.onchange(() => offer.show(needs(), !!routerNamed(model)));
   list.fill();
-  if (await dialog(T[lang].addSome(model), list.nodes, t('add')) && list.value()) await addToRouter(list.value().name, model);
+  const yes = await dialog(T[lang].addSome(model), [...list.nodes, offer.box], t('add'),
+    () => stillMissing([!list.value() && 'needRouter', needs() && !offer.plan() && 'needWhere']));
+  if (yes) await addToRouter(list.value().name, model, offer.plan());
 }
 
 /* ---- dragging a name onto a router ---- */
@@ -498,7 +504,7 @@ function dragSource(el, name, handleOnly) {
         G.sheet = null;
         $('app').querySelector('.studio')?.removeAttribute('data-sheet');
         for (const n of document.querySelectorAll('.node.router[data-router]')) {
-          n.classList.toggle('droppable', !!listsFor(n.dataset.router, name).length);
+          n.classList.toggle('droppable', canHold(n.dataset.router, name));
         }
       }
       ghost.style.left = `${ev.clientX + 10}px`;
@@ -1133,12 +1139,14 @@ function inspectNothing() {
     h('h3', {}, t('groups')),
     h('p', { class: 'hint' }, t('priorityHint')),
     ...view.groups.map(groupCard),
-    h('details', { class: 'add', 'data-key': 'new-group' }, h('summary', {}, t('newGroup')), newGroupForm()),
+    newGroupEntry(),
     h('h3', {}, t('routing')),
     h('p', { class: 'muted' }, `${t('strategy')}: ${s.strategy} · ${t('affinity')}: ${s.session_affinity ? t('yes') : t('no')}`),
     h('p', { class: 'hint' }, t('routingHint')),
   ];
 }
+
+const newGroupEntry = () => h('details', { class: 'add', 'data-key': 'new-group' }, h('summary', {}, t('newGroup')), newGroupForm());
 
 function inspector(model) {
   const edge = G.selected?.startsWith('e:') && model.edges.find(e => e.id === G.selected);
@@ -1146,7 +1154,7 @@ function inspector(model) {
   const body = edge ? inspectEdge(model, edge) : n?.kind === 'router' ? inspectRouter(n, model) : n ? inspectOther(model, n) : inspectNothing();
   return h('aside', { class: 'panel', id: 'inspector', 'aria-label': t('details') },
     h('button', { type: 'button', class: 'sheet-close', 'aria-label': t('close'), onclick: () => { G.sheet = null; render(); } }, icon('close')),
-    body.filter(Boolean));
+    body.filter(Boolean), (edge || n) && newGroupEntry());
 }
 
 function legend() {

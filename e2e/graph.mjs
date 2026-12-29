@@ -231,11 +231,13 @@ export async function graphChecks({ page, check, shots }) {
     await dialogOpen();
     await page.type('router-main');
     await page.tap('#dialog .option[data-name="fake-reserve"]');
-    await page.tap('#confirm');
+    const exists = await text('#missing');
+    const blocked = await page.run('document.getElementById("confirm").disabled');
+    await page.tap('#cancel');
     await page.idle();
-    const exists = await text('#message');
     check('graph: "new router" does not silently extend an existing one', () => {
-      assert.match(exists, /router-main already exists/);
+      assert.match(exists, /router-main is already the name/);
+      assert.ok(blocked);
       assert.equal(read().match(/alias: router-main/g).length, base.match(/alias: router-main/g).length);
     });
 
@@ -330,7 +332,15 @@ export async function graphChecks({ page, check, shots }) {
     const start0 = await view();
     await page.wheel('#canvas', -300);
     const zoomed = await view();
-    const corner = await page.run('(() => { const r = document.getElementById("canvas").getBoundingClientRect(); return [r.right - 30, r.bottom - 110]; })()');
+    // A drag that starts on a card carries its name, so start on empty background.
+    const corner = await page.run(`(() => {
+      const r = document.getElementById("canvas").getBoundingClientRect();
+      for (let y = r.bottom - 110; y > r.top + 150; y -= 15) {
+        for (let x = r.right - 30; x > r.left + 200; x -= 15) {
+          if (!document.elementFromPoint(x, y).closest('.node, .edge-hit, .tag, .from, .canvas-tools, .arrangement, .legend')) return [x, y];
+        }
+      }
+    })()`);
     await page.drag(corner, [corner[0] - 120, corner[1] - 80]);
     const panned = await view();
     await page.run('document.getElementById("canvas").focus()');
@@ -544,13 +554,9 @@ export async function graphChecks({ page, check, shots }) {
     await page.screen(path.join(shots, 'graph-empty.png'));
     await page.tap('#graph-new');
     await dialogOpen();
-    await page.tap('#new-group-dialog button');
-    await page.until('document.getElementById("review")', 'staged group');
-    await page.idle();
-    await page.tap('#graph-new');
-    await dialogOpen();
     await page.type('first');
     await page.tap('#dialog .option[data-name="fake-claude"]');
+    await page.tap('#make-group');
     await page.tap('#confirm');
     await page.idle();
     await page.drag(item('fake-gemini'), node('first'));

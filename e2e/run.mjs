@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launch } from './browser.mjs';
+import { firstRunChecks } from './firstrun.mjs';
 import { graphChecks } from './graph.mjs';
 import { layoutChecks } from './layout.mjs';
 import { BASE, CLIENT_KEY, CONFIG, DIR, MGMT_KEY, sleep, start } from './harness.mjs';
@@ -298,6 +299,7 @@ try {
   const asked = page.requests.length;
   await graphChecks({ page, check, shots });
   await layoutChecks({ page, check, shots });
+  await firstRunChecks({ page, check, shots });
   check('graph: no script errors, CSP violations or outside requests', () => {
     assert.deepEqual(page.errors.slice(soFar).filter((e) => !/favicon/.test(e)), []);
     assert.deepEqual(page.requests.slice(asked).filter((u) => !u.startsWith(BASE) && !u.startsWith('about:') && !u.startsWith('data:')), []);

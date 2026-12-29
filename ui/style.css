@@ -177,6 +177,12 @@ body.graph-mode #bar { position: static; }
 .router-add { margin-bottom: 6px; }
 .heading h2 { margin-bottom: 8px; }
 .field { margin: 8px 0 3px; color: var(--muted); font-size: 13px; }
+.need-group { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--soft); }
+.need-group p { margin: 0 0 6px; }
+.need-group p.hint { margin: 6px 0 0; }
+#missing { margin: 10px 0 0; text-align: right; }
+details.advanced > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 6px; }
+details.advanced > .row { margin-top: 6px; }
 .option[aria-disabled="true"] { opacity: .5; cursor: default; }
 
 .canvas { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background-color: var(--canvas); background-image: radial-gradient(var(--dots) 1px, transparent 1.3px); background-size: 22px 22px; cursor: grab; touch-action: none; min-width: 0; min-height: 0; overflow-wrap: normal; }

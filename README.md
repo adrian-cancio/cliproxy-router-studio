@@ -25,6 +25,8 @@ The panel on the left lists your routers, each with what is inside it. The `⋯`
 
 Models listed directly by a router have their own row under it, with Disable, Enable and Remove.
 
+A dialog's button stays off until nothing is missing, and it says what still is. A router that holds other routers is stored in a routing group (a provider group that calls this proxy); if there is none yet, the dialog explains it and stages its creation with your change. A group's priority and Disable are under Advanced on its card, with the routers disabling it would stop.
+
 `+ New router` is at the top left of the graph, and in the list view.
 
 ## Using the graph
@@ -79,9 +81,9 @@ The page itself is public and contains no data; everything it reads needs the ma
 
 ## Upgrade
 
-On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0 and v0.2.0 to v0.3.0, with fake data). Plugins are picked up by file name, and the highest version wins, also over an unversioned `router-studio.so`.
+On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0, v0.2.0 to v0.3.0 and v0.3.0 to v0.3.1, with fake data). Plugins are picked up by file name, and the highest version wins, also over an unversioned `router-studio.so`.
 
-1. Copy the new library next to the old one as `router-studio-v0.3.0.so`. Do not overwrite a loaded file. Nothing changes yet.
+1. Copy the new library next to the old one as `router-studio-v0.3.1.so`. Do not overwrite a loaded file. Nothing changes yet.
 2. Switch the plugin off and on again; the config ends up byte for byte as before. Models keep being routed, only the editor is briefly unavailable.
 
    ```sh
@@ -91,7 +93,7 @@ On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0 and v0
    done
    ```
 
-3. `GET /v0/management/plugins` should report version `0.3.0`; reload the page.
+3. `GET /v0/management/plugins` should report version `0.3.1`; reload the page.
 
 Any other real change to the config also triggers the switch (`touch` does not). To roll back, delete the new file and repeat step 2. Setting `store-version` to the old version is not enough while the newer file is there. This was not tested on the Go CLIProxyAPI.
 
@@ -117,7 +119,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo build --release
-node e2e/run.mjs        # list, graph and layout checks in headless Chrome (several minutes)
+node e2e/run.mjs        # list, graph, layout and first-run checks in headless Chrome (several minutes)
 node e2e/fixtures.mjs   # comment preservation through the host's management API
 node e2e/stress.mjs     # random edits, each compared with its preview
 ```

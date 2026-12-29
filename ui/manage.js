@@ -14,6 +14,11 @@ Object.assign(T.en, {
   loopTitle: 'This creates a loop', addAnyway: 'Add anyway',
   loopText: (child, parent) => `${child} already leads back to ${parent}. A request would call itself until it fails and can flood the proxy.`,
   noOther: 'There is no other router to add.',
+  needGroupRouter: 'A router that contains other routers is stored in a routing group, which is this proxy calling itself; you create it once.',
+  needGroupModel: 'A router that holds this model is stored in a routing group, which is this proxy calling itself; you create it once.',
+  makeGroup: 'Create the routing group', makeGroupHint: 'It is staged with this change, to review or discard.',
+  missing: list => `Still missing: ${list}.`, needName: 'a name', needMember: 'a member', needRouter: 'a router', needWhere: 'where to save it',
+  badName: 'A name has at most 200 bytes and no control characters.',
   stagedNested: (n, p) => `Staged: router ${n} inside ${p}. Nothing is saved until you apply.`,
 });
 Object.assign(T.es, {
@@ -28,6 +33,11 @@ Object.assign(T.es, {
   loopTitle: 'Esto crea un bucle', addAnyway: 'Añadir igualmente',
   loopText: (child, parent) => `${child} ya acaba llegando a ${parent}. Una petición se llamaría a sí misma hasta fallar y puede inundar el proxy.`,
   noOther: 'No hay ningún otro router que añadir.',
+  needGroupRouter: 'Un router que contiene otros routers se guarda en un grupo de enrutado, que es este mismo proxy llamándose a sí mismo; se crea una sola vez.',
+  needGroupModel: 'Un router con este modelo se guarda en un grupo de enrutado, que es este mismo proxy llamándose a sí mismo; se crea una sola vez.',
+  makeGroup: 'Crear el grupo de enrutado', makeGroupHint: 'Queda pendiente junto con este cambio, para revisarlo o descartarlo.',
+  missing: list => `Falta: ${list}.`, needName: 'un nombre', needMember: 'un miembro', needRouter: 'un router', needWhere: 'dónde guardarlo',
+  badName: 'Un nombre tiene como mucho 200 bytes y ningún carácter de control.',
   stagedNested: (n, p) => `Pendiente: el router ${n} dentro de ${p}. No se guarda nada hasta aplicar.`,
 });
 
@@ -53,71 +63,126 @@ async function loopAccepted(parent, child) {
 /** Lists that can name another router: only groups that call this proxy. */
 const routingLists = () => destinations().filter(l => l.kind === 'compat');
 
-/** A nested router needs a routing group; offer to create one. */
-async function needRoutingGroup() {
-  if (routingLists().length) return false;
-  await dialog(t('newGroup'), [h('p', {}, t('needGroup')), newGroupForm(() => $('dialog').close())], t('ok'));
-  return true;
+/** The routing group that would be created; its index is where the proxy will add it. */
+function plannedGroup() {
+  const taken = new Set(preview.view.groups.map(g => lower(g.name)));
+  let name = 'routers';
+  for (let i = 2; taken.has(name); i++) name = `routers-${i}`;
+  return { kind: 'compat', group: preview.view.groups.length, planned: name };
 }
 
-function listPicker(id, lists, router) {
-  const where = h('select', { id }, lists.map(listOption));
-  const best = obviousList(router, lists);
-  if (best) where.value = listKey(best);
-  return where;
+/** There is no routing group, and one could hold `model` in `router`. Not worth creating
+    just to list again what the router already has. */
+const couldGroup = (router, model) => !routingLists().length && lower(router) !== lower(model)
+  && !routerNamed(router)?.members.some(m => lower(m.name) === lower(model))
+  && preview.view.available.some(a => a.name === model);
+const canHold = (router, model) => !!listsFor(router, model).length || couldGroup(router, model);
+/** The lists that can take `model` in `router`, the planned group included. */
+function listsWith(router, model, planned) {
+  const valid = listsFor(router, model);
+  return !valid.length && planned && couldGroup(router, model) ? [planned] : valid;
+}
+
+/** Offers, inside a dialog, the routing group an action needs; `plan()` is it once accepted. */
+function groupOffer(changed) {
+  let planned = null;
+  const why = h('p');
+  const box = h('div', { id: 'need-group', class: 'need-group', hidden: true }, why,
+    h('button', { type: 'button', id: 'make-group', onclick: () => { planned = plannedGroup(); box.hidden = true; changed(); } }, t('makeGroup')),
+    h('p', { class: 'hint' }, t('makeGroupHint')));
+  return {
+    box,
+    plan: () => planned,
+    show(needed, router) {
+      box.hidden = !needed || !!planned;
+      why.textContent = t(router ? 'needGroupRouter' : 'needGroupModel');
+    },
+  };
+}
+
+/** Fill a list select with `prefer` chosen, else the choice already made. */
+function fillLists(where, lists, prefer) {
+  const keep = where.value;
+  where.replaceChildren(...lists.map(listOption));
+  if (prefer) where.value = listKey(prefer);
+  else if (lists.some(l => listKey(l) === keep)) where.value = keep;
+}
+
+/** Add members, creating first the planned group that any of them goes into. */
+function addOps(...members) {
+  const name = members.find(m => m.list.planned)?.list.planned;
+  return [
+    ...(name ? [{ op: 'create_group', name, base_url: routingUrl() }] : []),
+    ...members.map(({ list: { planned, ...list }, router, model }) => ({ op: 'add_member', list, router, model })),
+  ];
+}
+
+/** Why `name` cannot be given to a new router, else ''. */
+function nameProblem(name, member = '') {
+  if (!name) return '';
+  if (new TextEncoder().encode(name).length > 200 || /\p{Cc}/u.test(name)) return t('badName');
+  const used = routerNamed(name) || lower(name) === lower(member) || preview.view.available.some(a => lower(a.name) === lower(name));
+  return used ? T[lang].taken(name) : '';
+}
+
+/** What a dialog still needs before it can be confirmed. */
+function stillMissing(needs, problem = '') {
+  const list = needs.filter(Boolean).map(t).join(', ');
+  return [problem, list && T[lang].missing(list)].filter(Boolean).join(' ');
 }
 
 /** One step: a router with its first member, listed inside `parent`. */
 async function newNested(parent) {
-  if (await needRoutingGroup()) return;
   const name = h('input', { id: 'new-name', maxlength: 200, autocomplete: 'off', autofocus: true });
   const where = h('select', { id: 'where' });
-  const into = listPicker('into', routingLists(), parent);
+  const into = h('select', { id: 'into' });
+  const intoRow = h('label', {}, T[lang].intoParent(parent), into);
   const list = searchList(candidates().filter(c => !c.router || !wouldLoop(parent, c.name)), candidateRow);
-  list.onchange(item => {
-    const valid = item ? listsFor(name.value.trim() || '\n', item.name) : [];
-    const keep = where.value;
-    where.replaceChildren(...valid.map(listOption));
-    if (valid.some(l => listKey(l) === keep)) where.value = keep;
-  });
+  const update = () => {
+    const item = list.value();
+    const planned = offer.plan();
+    const groups = routingLists().length ? routingLists() : planned ? [planned] : [];
+    fillLists(into, groups, into.value ? null : obviousList(parent, groups));
+    intoRow.hidden = into.options.length < 2;
+    fillLists(where, item ? listsWith(name.value.trim() || '\n', item.name, planned) : []);
+    offer.show(!routingLists().length, true);
+  };
+  const offer = groupOffer(update);
+  list.onchange(update);
   name.addEventListener('input', list.refresh);
   list.fill();
   const yes = await dialog(T[lang].nestedTitle(parent), [
     h('p', { class: 'hint' }, T[lang].nestedHint(parent)),
     h('label', {}, t('newName'), name),
     h('p', { class: 'field' }, t('firstMember')), ...list.nodes,
-    h('label', {}, t('storedIn'), where),
-    into.options.length > 1 ? h('label', {}, T[lang].intoParent(parent), into) : h('span', { hidden: true }, into),
-  ], t('create'));
+    h('label', {}, t('storedIn'), where), intoRow, offer.box,
+  ], t('create'), () => stillMissing(
+    [!name.value.trim() && 'needName', !list.value() && 'needMember', !(where.value && into.value) && 'needWhere'],
+    nameProblem(name.value.trim(), list.value()?.name)));
   if (!yes) return;
   const router = name.value.trim();
-  const item = list.value();
-  if (!router || !item || !where.value) { say(() => t('chooseFirst'), true); render(); return; }
-  if (preview.view.available.some(a => lower(a.name) === lower(router)) || routerNamed(router) || lower(router) === lower(item.name)) {
-    say(() => T[lang].taken(router), true);
-    render();
-    return;
-  }
   G.selected = `r:${lower(router)}`;
   G.sheet = null;
-  await stage([
-    { op: 'add_member', list: JSON.parse(where.value), router, model: item.name },
-    { op: 'add_member', list: JSON.parse(into.value), router: parent, model: router },
-  ], () => T[lang].stagedNested(router, parent));
+  await stage(addOps(
+    { list: JSON.parse(where.value), router, model: list.value().name },
+    { list: JSON.parse(into.value), router: parent, model: router },
+  ), () => T[lang].stagedNested(router, parent));
 }
 
 /** Put a router that exists inside `parent`; choices that would loop are refused. */
 async function addExisting(parent) {
-  if (await needRoutingGroup()) return;
   const mine = routerNamed(parent)?.members || [];
   const items = preview.view.routers.filter(r => lower(r.name) !== lower(parent)).map(r => ({
     name: r.name, router: true,
     blocked: mine.some(m => lower(m.name) === lower(r.name)) ? t('inside') : wouldLoop(parent, r.name) ? t('wouldLoop') : '',
   })).sort((a, b) => !!a.blocked - !!b.blocked);
   const list = searchList(items, c => [icon('router'), h('span', { class: 'name' }, c.name), h('span', { class: 'muted' }, c.blocked)]);
+  const offer = groupOffer(() => {});
+  offer.show(!routingLists().length, true);
   list.fill();
-  const yes = await dialog(T[lang].existingTitle(parent), [...list.nodes, items.length ? '' : h('p', {}, t('noOther'))], t('add'));
-  if (yes && list.value()) await addToRouter(parent, list.value().name);
+  const yes = await dialog(T[lang].existingTitle(parent), [...list.nodes, items.length ? '' : h('p', {}, t('noOther')), offer.box], t('add'),
+    () => stillMissing([!list.value() && 'needRouter', !routingLists().length && !offer.plan() && 'needWhere']));
+  if (yes) await addToRouter(parent, list.value().name, offer.plan());
 }
 
 /** Actions on one router; `parent` is the router it is being looked at inside. */

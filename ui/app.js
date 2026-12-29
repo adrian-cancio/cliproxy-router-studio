@@ -13,6 +13,7 @@ const T = {
     newRouter: 'New router', addMember: 'Add member', members: 'members', name: 'Name', where: 'Stored in', model: 'Model', add: 'Add', create: 'Create',
     rename: 'Rename', remove: 'Remove', del: 'Delete', enable: 'Enable', disable: 'Disable', cancel: 'Cancel', ok: 'OK',
     group: 'group', login: 'login alias', priority: 'Priority', set: 'Set', disabledGroup: 'disabled', pointsHere: 'calls this proxy', external: 'upstream',
+    advanced: 'Advanced', priorityMatters: 'Priority only matters with two or more groups.', stops: n => `Disabling this group switches off: ${n}.`, stopsNothing: 'Disabling this group switches off no router.',
     priorityHint: 'Higher priority groups are tried first. Two groups that call this proxy and use the same router name give a fallback order.',
     newGroup: 'Create routing group', baseUrl: 'Address of this proxy (/v1)',
     groupHint: 'A routing group is an OpenAI-compatible provider that points back at this proxy. Its first client API key is copied into the group, because the proxy has to authenticate to itself.',
@@ -59,6 +60,7 @@ const T = {
     newRouter: 'Nuevo router', addMember: 'Añadir miembro', members: 'miembros', name: 'Nombre', where: 'Se guarda en', model: 'Modelo', add: 'Añadir', create: 'Crear',
     rename: 'Renombrar', remove: 'Quitar', del: 'Borrar', enable: 'Activar', disable: 'Desactivar', cancel: 'Cancelar', ok: 'Aceptar',
     group: 'grupo', login: 'alias de cuenta', priority: 'Prioridad', set: 'Fijar', disabledGroup: 'desactivado', pointsHere: 'llama a este proxy', external: 'externo',
+    advanced: 'Avanzado', priorityMatters: 'La prioridad solo importa con dos o más grupos.', stops: n => `Desactivar este grupo apaga: ${n}.`, stopsNothing: 'Desactivar este grupo no apaga ningún router.',
     priorityHint: 'Los grupos con más prioridad se prueban primero. Dos grupos que llaman a este proxy y usan el mismo nombre de router dan un orden de reserva.',
     newGroup: 'Crear grupo de enrutado', baseUrl: 'Dirección de este proxy (/v1)',
     groupHint: 'Un grupo de enrutado es un proveedor compatible con OpenAI que apunta a este mismo proxy. Se copia en él la primera clave de cliente, porque el proxy tiene que autenticarse consigo mismo.',
@@ -275,22 +277,30 @@ function stepBack() {
 /** A member the proxy would call as a router: nested under it, even if it cannot answer. */
 const nests = m => m.router && m.enabled && m.status !== 'provider-disabled';
 
-function dialog(title, body, confirmLabel) {
+/** `missing`, when given, says what is still needed; until then nothing can be confirmed. */
+function dialog(title, body, confirmLabel, missing) {
   const d = $('dialog');
   if (d.open) d.close();
   return new Promise(resolve => {
     const done = value => { d.close(); resolve(value); };
+    const confirm = h('button', { type: 'button', class: 'primary', id: 'confirm', onclick: () => done(true) }, confirmLabel);
+    const note = missing && h('p', { class: 'hint', id: 'missing', role: 'status' });
+    const check = missing && (() => {
+      note.textContent = missing();
+      confirm.disabled = !!note.textContent;
+    });
     d.replaceChildren(
-      h('h2', {}, title), ...body,
-      h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'primary', id: 'confirm', onclick: () => done(true) }, confirmLabel),
-        h('button', { type: 'button', id: 'cancel', onclick: () => done(false) }, t('cancel'))),
+      h('h2', {}, title), ...body, ...(note ? [note] : []),
+      h('div', { class: 'actions' }, confirm, h('button', { type: 'button', id: 'cancel', onclick: () => done(false) }, t('cancel'))),
     );
+    // After the fields' own handlers, which run first.
+    d.oninput = d.onchange = d.onclick = d.onkeyup = check || null;
+    check?.();
     d.oncancel = () => resolve(false);
     d.onkeydown = e => {
       if (e.key === 'Enter' && !e.defaultPrevented && !e.target.form && e.target.matches('input:not([type="checkbox"]):not([type="search"]):not([type="number"])')) {
         e.preventDefault();
-        done(true);
+        if (!confirm.disabled) done(true);
       }
     };
     d.showModal();
@@ -519,26 +529,53 @@ function roots(routers, byName) {
   return out;
 }
 
+/** One line: when priority matters, and which routers disabling the group would stop. */
+async function groupEffect(g, line) {
+  if (g.disabled) { line.textContent = t('priorityMatters'); return; }
+  const next = await askPreview({ ops: [...ops, { op: 'set_group', group: g.index, disabled: true }] }).catch(() => null);
+  if (!next?.view) { line.textContent = t('priorityMatters'); return; }
+  const answers = list => list.filter(r => r.enabled && r.usable).map(r => r.name);
+  const still = new Set(answers(next.view.routers));
+  const stopped = answers(preview.view.routers).filter(name => !still.has(name));
+  line.textContent = `${t('priorityMatters')} ${stopped.length ? T[lang].stops(stopped.join(', ')) : t('stopsNothing')}`;
+}
+
 function groupCard(g) {
   const priority = h('input', { type: 'number', value: g.priority, step: 1 });
+  const id = `group:${g.index}`;
+  const effect = h('p', { class: 'hint group-effect' });
+  // Rarely needed, and it looks like something to manage: folded away.
+  const more = g.editable && h('details', { class: 'advanced', open: open.has(id) },
+    h('summary', {}, t('advanced')),
+    h('div', { class: 'row' },
+      h('label', {}, `${t('priority')} `, priority),
+      h('button', { class: 'small', onclick: () => stage({ op: 'set_group', group: g.index, priority: Math.trunc(Number(priority.value) || 0) }) }, t('set')),
+      h('button', { class: 'small act-group-toggle', onclick: () => stage({ op: 'set_group', group: g.index, disabled: !g.disabled }) }, g.disabled ? t('enable') : t('disable'))),
+    effect);
+  if (more) {
+    more.addEventListener('toggle', () => {
+      if (!more.open) { open.delete(id); return; }
+      open.add(id);
+      groupEffect(g, effect);
+    });
+  }
   return h('div', { class: 'card', 'data-group': g.name },
     h('div', { class: 'row' },
       h('span', { class: 'name' }, g.name || `#${g.index + 1}`),
       badge(g.points_here ? 'router' : 'upstream', g.points_here ? t('pointsHere') : t('external')),
       g.disabled && badge('provider-disabled', t('disabledGroup')),
       h('span', { class: 'muted break' }, g.base_url)),
-    g.editable && h('div', { class: 'row' },
-      h('label', {}, `${t('priority')} `, priority),
-      h('button', { class: 'small', onclick: () => stage({ op: 'set_group', group: g.index, priority: Math.trunc(Number(priority.value) || 0) }) }, t('set')),
-      h('button', { class: 'small act-group-toggle', onclick: () => stage({ op: 'set_group', group: g.index, disabled: !g.disabled }) }, g.disabled ? t('enable') : t('disable'))));
+    more);
 }
 
-function newGroupForm(after) {
+const routingUrl = () => `http://127.0.0.1:${preview.view.settings.port}/v1`;
+
+function newGroupForm() {
   const name = h('input', { value: 'routers', required: true });
-  const url = h('input', { value: `http://127.0.0.1:${preview.view.settings.port}/v1`, required: true, size: 30 });
+  const url = h('input', { value: routingUrl(), required: true, size: 30 });
   return h('form', {
-    class: 'form', id: after ? 'new-group-dialog' : 'new-group',
-    onsubmit: e => { e.preventDefault(); after?.(); stage({ op: 'create_group', name: name.value.trim(), base_url: url.value.trim() }); },
+    class: 'form', id: 'new-group',
+    onsubmit: e => { e.preventDefault(); stage({ op: 'create_group', name: name.value.trim(), base_url: url.value.trim() }); },
   }, h('label', {}, t('name'), name), h('label', {}, t('baseUrl'), url), h('button', {}, t('newGroup')), h('p', { class: 'hint' }, t('groupHint')));
 }
 

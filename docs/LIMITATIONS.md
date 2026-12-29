@@ -40,6 +40,9 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 
 ## Limits of the graph
 
+- "Off" and "not in use" come from the config, not from traffic. A router switched off by every router that lists it still answers to its own name, so Combined keeps it live.
+- A routing group created from a dialog calls `http://127.0.0.1:<port>/v1`. For another address, create the group from the panel first.
+- The dialogs refuse a new router named like an existing model; the List view's inline form does not check this, nor offer to create a routing group.
 - A connection is one config entry. There is no order or weight to drag: members of one router rotate. "Backup" marks only what `priority` between provider groups does.
 - The graph does not tell whether a provider is cooling down or out of quota right now; "cannot answer" means the config and the login list leave nothing to call.
 - Positions are computed, not saved: cards cannot be moved by hand.
