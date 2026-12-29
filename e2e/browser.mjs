@@ -57,7 +57,71 @@ export async function launch(dir) {
     throw new Error(`timed out waiting for ${what}; message: ${await run('document.getElementById("message")?.textContent')}`);
   };
   const idle = () => until('!document.body.hasAttribute("aria-busy")');
+  const centre = async (selector) => {
+    await until(`document.querySelector(${JSON.stringify(selector)})`, selector);
+    return run(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const r = el.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2];
+    })()`);
+  };
+  const mouse = (type, [x, y], extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
+  const KEYS = { Enter: [13, '\r'], Escape: [27], Tab: [9], ArrowLeft: [37], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40], z: [90], '0': [48, '0'], '-': [189, '-'] };
+
   return {
+    centre,
+    /** A real click at the middle of the element. */
+    async tap(selector) {
+      const at = await centre(selector);
+      await mouse('mousePressed', at);
+      await mouse('mouseReleased', at);
+      await sleep(80);
+    },
+    async clickAt(at) {
+      await mouse('mousePressed', at);
+      await mouse('mouseReleased', at);
+      await sleep(80);
+    },
+    /** Press on `from`, move in steps, release on `to` (a selector or a point). */
+    async drag(from, to, { touch = false, steps = 12 } = {}) {
+      const a = Array.isArray(from) ? from : await centre(from);
+      const point = async (kind, p) => (touch
+        ? send('Input.dispatchTouchEvent', { type: { press: 'touchStart', move: 'touchMove', release: 'touchEnd' }[kind], touchPoints: kind === 'release' ? [] : [{ x: p[0], y: p[1] }] })
+        : mouse({ press: 'mousePressed', move: 'mouseMoved', release: 'mouseReleased' }[kind], p));
+      await point('press', a);
+      // Where to drop may only be uncovered once the drag has started.
+      await point('move', [a[0] + 12, a[1] + 12]);
+      const b = Array.isArray(to) ? to : await centre(to);
+      for (let i = 1; i <= steps; i++) await point('move', [a[0] + ((b[0] - a[0]) * i) / steps, a[1] + ((b[1] - a[1]) * i) / steps]);
+      await point('release', b);
+      await sleep(100);
+    },
+    /** Two fingers moving apart (or together) around the middle of the element. */
+    async pinch(selector, from, to) {
+      const [x, y] = await centre(selector);
+      const points = (d) => [{ x: x - d / 2, y, id: 1 }, { x: x + d / 2, y, id: 2 }];
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(from) });
+      for (let i = 1; i <= 8; i++) await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(from + ((to - from) * i) / 8) });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(100);
+    },
+    async wheel(selector, deltaY) {
+      const at = await centre(selector);
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at[0], y: at[1], deltaX: 0, deltaY });
+      await sleep(80);
+    },
+    async press(key, { ctrl = false } = {}) {
+      const [code, text] = KEYS[key];
+      const event = { key, windowsVirtualKeyCode: code, modifiers: ctrl ? 2 : 0 };
+      await send('Input.dispatchKeyEvent', { type: text && !ctrl ? 'keyDown' : 'rawKeyDown', ...event, ...(text && !ctrl ? { text } : {}) });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+      await sleep(60);
+    },
+    async type(text) {
+      await send('Input.insertText', { text });
+      await sleep(60);
+    },
     errors,
     requests,
     run,
@@ -75,9 +139,20 @@ export async function launch(dir) {
     },
     async size(width, height) {
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+      // A phone also has a coarse pointer, which changes the control sizes.
+      await send('Emulation.setTouchEmulationEnabled', { enabled: width < 600 });
     },
+    /** The visible window only, as a person would see it. */
+    async screen(file) {
+      const { data } = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(file, Buffer.from(data, 'base64'));
+    },
+    /** The whole page. */
     async shot(file) {
+      // With a scrollbar in the layout, Chrome cuts its width off the right of the image.
+      await send('Emulation.setScrollbarsHidden', { hidden: true });
       const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+      await send('Emulation.setScrollbarsHidden', { hidden: false });
       fs.writeFileSync(file, Buffer.from(data, 'base64'));
     },
     async close() {

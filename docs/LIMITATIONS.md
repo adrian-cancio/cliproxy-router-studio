@@ -38,6 +38,16 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 - Commented-out members are recognised when written as a list item (`# - name: …` followed by `#   alias: …`).
 - Trailing comments inside a diff line are shown as `# …`, and unknown values as `•••`.
 
+## Limits of the graph
+
+- A connection is one config entry. There is no order or weight to drag: members of one router rotate. "Backup" marks only what `priority` between provider groups does.
+- The graph does not tell whether a provider is cooling down or out of quota right now; "cannot answer" means the config and the login list leave nothing to call.
+- Positions are computed, not saved: nodes cannot be moved by hand.
+- Loops and very large configs get crowded; use the search, or "Only this". Tested with about 45 routers, not hundreds.
+- Connections are clicked, not focused. From the keyboard, the same actions are in the details of the router that holds the member. Screen readers have not been tested.
+- On a phone, models and routers fit side by side; who serves each model is written under its name, and that column is off to the right.
+- A new channel for a login alias cannot be chosen until the proxy reports a login or an alias for it.
+
 ## Keys
 
 The preview route receives the config, keys included, from your own browser through your own proxy. It keeps and logs nothing, and both hosts leave management requests out of request logging (`cpa-server/src/request_logging.rs`; Go `internal/api/middleware/request_logging.go`).

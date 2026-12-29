@@ -8,12 +8,18 @@
 </head>
 <body>
   <header>
+    <div class="bar-inner">
     <h1>Router Studio</h1>
+    <div id="tabs" class="tabs" role="tablist" hidden>
+      <button id="tab-graph" type="button" role="tab" aria-controls="app" data-i="graph"></button>
+      <button id="tab-list" type="button" role="tab" aria-controls="app" data-i="list"></button>
+    </div>
     <div class="tools">
       <button id="lang" type="button" data-i="lang"></button>
       <button id="theme" type="button" data-i="theme"></button>
       <button id="reload" type="button" data-i="reload" hidden></button>
       <button id="logout" type="button" data-i="logout" hidden></button>
+    </div>
     </div>
   </header>
   <main>
@@ -25,10 +31,11 @@
       <p class="hint" data-i="keyHint"></p>
     </form>
     <p id="message" role="status" hidden></p>
-    <div id="app" hidden></div>
+    <div id="app" role="tabpanel" hidden></div>
   </main>
   <div id="bar" hidden></div>
   <dialog id="dialog"></dialog>
   <script src="app.js"></script>
+  <script src="graph.js"></script>
 </body>
 </html>

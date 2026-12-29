@@ -11,6 +11,7 @@ const ID: &str = "router-studio";
 const PAGE: &str = include_str!("../ui/index.html");
 const STYLE: &str = include_str!("../ui/style.css");
 const SCRIPT: &str = include_str!("../ui/app.js");
+const GRAPH: &str = include_str!("../ui/graph.js");
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
                    img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
@@ -171,6 +172,8 @@ fn handle(request: &[u8]) -> Value {
         http(200, "text/css; charset=utf-8", STYLE.as_bytes())
     } else if resource("app.js") {
         http(200, "text/javascript; charset=utf-8", SCRIPT.as_bytes())
+    } else if resource("graph.js") {
+        http(200, "text/javascript; charset=utf-8", GRAPH.as_bytes())
     } else {
         http(404, "text/plain; charset=utf-8", b"not found")
     }
@@ -185,6 +188,7 @@ fn dispatch(method: &str, request: &[u8]) -> Value {
                 {"Path": "/ui", "Menu": "Router Studio", "Description": "Visual router editor"},
                 {"Path": "/style.css"},
                 {"Path": "/app.js"},
+                {"Path": "/graph.js"},
             ],
         })),
         "management.handle" => handle(request),
@@ -220,6 +224,7 @@ mod tests {
         for (name, kind) in [
             ("ui", "text/html"),
             ("app.js", "text/javascript"),
+            ("graph.js", "text/javascript"),
             ("style.css", "text/css"),
         ] {
             let req = json!({"Method": "GET", "Path": format!("/v0/resource/plugins/{ID}/{name}")});
@@ -232,8 +237,11 @@ mod tests {
                     .starts_with(kind)
             );
             let text = body(&reply);
-            // The only URL is the default address of the user's own proxy.
-            let external = text.replace("http://127.0.0.1", "");
+            // The only URLs are the default address of the user's own proxy and the
+            // SVG namespace name, which is never fetched.
+            let external = text
+                .replace("http://127.0.0.1", "")
+                .replace("'http://www.w3.org/2000/svg'", "");
             assert!(
                 !external.contains("https://") && !external.contains("http://"),
                 "{name} links outside"

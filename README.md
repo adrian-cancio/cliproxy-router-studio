@@ -1,19 +1,27 @@
 # Router Studio
 
-A visual router editor that lives inside CLIProxy. It shows your routers as a tree, warns about members that cannot work, and lets you edit them with a reviewable diff.
+A visual router editor that lives inside CLIProxy. It draws your routers as a graph, warns about members that cannot work, and lets you edit them with a reviewable diff.
 
 It does **not** route anything. It declares only the plugin management capability, never sees a model request, and writes only your proxy's own config through the Management API. Remove it and every router keeps working.
 
+- Graph view (default): routers, nested routers, models and the login or provider that serves each model, with disabled, broken, loop and priority-tier states. A list view is in the second tab.
 - Create, rename, delete, enable and disable routers; add and remove members.
 - Staged changes, diff with secrets hidden, refusal if the config changed meanwhile, undo of the last apply.
 - Comments and unrelated settings are preserved (see the note on the Go host below).
 - English and Spanish, light and dark, usable on a phone. No external requests.
 
+## Using the graph
+
+- **Add a member:** drag a model or router from the left onto a router (on touch, by its handle), or use the `+` on a router or next to a name, both of which work from the keyboard.
+- **Change or remove:** select a router, a connection, a model or a provider; the actions are in the details panel.
+- **Move around:** drag the background, scroll to zoom, `Fit` to see everything. With the canvas focused: arrows pan, `+`/`-` zoom, `0` fits. Arrows move between focused nodes. `Ctrl+Z` takes back the last staged step.
+- Edits are staged. Nothing is written until you review the diff and confirm it.
+
 Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for what native routing can and cannot do.
 
 ## Compatibility
 
-Plugin ABI v1, plugin id `router-studio`. Tested on Linux x86-64 with cliproxy-rs 0.4.8 and CLIProxyAPI (Go) 8.0.35. Other platforms are untested.
+Plugin ABI v1, plugin id `router-studio`. 0.2.0 is tested on Linux x86-64 with cliproxy-rs 0.4.8 and headless Chrome. CLIProxyAPI (Go) 8.0.35 was tested with 0.1.0 only. Other platforms and browsers are untested.
 
 ## Build
 
@@ -47,9 +55,27 @@ cargo build --release
 
 The page itself is public and contains no data; everything it reads needs the management key. Use HTTPS or a private network if you open it remotely. The key stays in memory unless you ask to keep it in the tab (`sessionStorage`).
 
+## Upgrade
+
+On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0, with fake data). Plugins are picked up by file name, and the highest version wins, also over an unversioned `router-studio.so`.
+
+1. Copy the new library next to the old one as `router-studio-v0.2.0.so`. Do not overwrite a loaded file. Nothing changes yet.
+2. Switch the plugin off and on again; the config ends up byte for byte as before. Models keep being routed, only the editor is briefly unavailable.
+
+   ```sh
+   for on in false true; do
+     curl -X PATCH -H "Authorization: Bearer $KEY" -d "{\"enabled\":$on}" \
+       http://<proxy>/v0/management/plugins/router-studio/config
+   done
+   ```
+
+3. `GET /v0/management/plugins` should report version `0.2.0`; reload the page.
+
+Any other real change to the config also triggers the switch (`touch` does not). To roll back, delete the new file and repeat step 2. Setting `store-version` to the old version is not enough while the newer file is there. This was not tested on the Go CLIProxyAPI.
+
 ## Uninstall
 
-Delete `router-studio.so`, remove `plugins.configs.router-studio` from the config, and restart. Routers are ordinary config entries and stay. Members you disabled stay as comments.
+Delete `router-studio*.so`, remove `plugins.configs.router-studio` from the config, and restart. Routers are ordinary config entries and stay. Members you disabled stay as comments.
 
 ## Try it with fake data
 
@@ -69,7 +95,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo build --release
-node e2e/run.mjs        # real page in headless Chrome against a throwaway proxy
+node e2e/run.mjs        # list and graph in headless Chrome against a throwaway proxy
 node e2e/fixtures.mjs   # comment preservation through the host's management API
 node e2e/stress.mjs     # random edits, each compared with its preview
 ```
@@ -82,4 +108,5 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 | `src/yaml.rs`, `src/config.rs`, `src/edit.rs` | Comment-preserving line edits |
 | `src/model.rs` | Router tree and warnings |
 | `src/diff.rs` | Diff with secrets hidden |
-| `ui/` | The page |
+| `ui/app.js` | Loading, staging, saving and the list view |
+| `ui/graph.js` | The graph view |

@@ -18,7 +18,7 @@ const T = {
     groupHint: 'A routing group is an OpenAI-compatible provider that points back at this proxy. Its first client API key is copied into the group, because the proxy has to authenticate to itself.',
     needGroup: 'To combine models from different providers you need a routing group first.',
     loginHint: 'A login alias accepts one model per name and login; only models of that login can be used.',
-    pending: n => `${n} staged change(s)`, review: 'Review and apply', discard: 'Discard', undo: 'Undo last apply',
+    pending: n => (n === 1 ? '1 staged change' : `${n} staged changes`), review: 'Review and apply', discard: 'Discard', undo: 'Undo last apply',
     diffTitle: 'Changes to the config', apply: 'Apply', restore: 'Restore', hidden: 'Secrets are hidden (•••).',
     conflict: 'The config changed since it was loaded. Nothing was saved. It has been reloaded; make your changes again.',
     saved: 'Saved. The proxy reloaded the config.',
@@ -29,7 +29,8 @@ const T = {
     alsoRefs: n => `Also remove it from the ${n} router(s) that use it`,
     delTitle: n => `Delete router “${n}”?`, renameTitle: n => `Rename “${n}”`,
     renameHint: 'Clients that ask for the old name stop working. Routers that use it are updated.',
-    st: { ok: 'ready', router: 'router', upstream: 'upstream model', unavailable: 'no provider offers it', 'provider-disabled': 'provider disabled', disabled: 'disabled', ignored: 'ignored by the proxy' },
+    st: { ok: 'ready', router: 'router', upstream: 'upstream model', unavailable: 'no provider offers it', 'provider-disabled': 'provider disabled', disabled: 'disabled', ignored: 'ignored by the proxy', 'cannot-answer': 'cannot answer' },
+    why: { 'router-off': 'that router is switched off', 'provider-off': 'its accounts or providers are disabled', 'no-provider': 'no provider offers its models', loop: 'it only loops back to itself', mixed: 'its members are unavailable for different reasons' },
     routerOff: 'disabled', cycleBadge: 'cycle', usable: n => `${n} usable`,
     w: {
       cycle: r => `${r}: calls itself through other routers (loop). One request can flood the proxy with calls to itself.`,
@@ -39,6 +40,7 @@ const T = {
       unavailable: (r, m) => `${r} → ${m}: no enabled provider offers this model.`,
       'provider-disabled': (r, m) => `${r} → ${m}: its provider or group is disabled.`,
       disabled: (r, m) => `${r} → ${m}: disabled.`,
+      'cannot-answer': (r, m) => `${r} → ${m}: this router cannot answer.`,
       ignored: (r, m) => `${r} → ${m}: the login already uses this name for another model; the proxy ignores this entry.`,
       'shadows-model': r => `${r}: a provider also serves a model with this name; requests are shared with it.`,
       'self-key': r => `Group ${r}: it calls this proxy without one of the proxy’s client API keys.`,
@@ -62,7 +64,7 @@ const T = {
     groupHint: 'Un grupo de enrutado es un proveedor compatible con OpenAI que apunta a este mismo proxy. Se copia en él la primera clave de cliente, porque el proxy tiene que autenticarse consigo mismo.',
     needGroup: 'Para combinar modelos de proveedores distintos hace falta primero un grupo de enrutado.',
     loginHint: 'Un alias de cuenta admite un solo modelo por nombre y cuenta; solo valen modelos de esa cuenta.',
-    pending: n => `${n} cambio(s) pendiente(s)`, review: 'Revisar y aplicar', discard: 'Descartar', undo: 'Deshacer lo aplicado',
+    pending: n => (n === 1 ? '1 cambio pendiente' : `${n} cambios pendientes`), review: 'Revisar y aplicar', discard: 'Descartar', undo: 'Deshacer lo aplicado',
     diffTitle: 'Cambios en la configuración', apply: 'Aplicar', restore: 'Restaurar', hidden: 'Los secretos se ocultan (•••).',
     conflict: 'La configuración ha cambiado desde que se cargó. No se ha guardado nada. Se ha recargado; repite tus cambios.',
     saved: 'Guardado. El proxy ha recargado la configuración.',
@@ -73,8 +75,9 @@ const T = {
     alsoRefs: n => `Quitarlo también de los ${n} router(s) que lo usan`,
     delTitle: n => `¿Borrar el router «${n}»?`, renameTitle: n => `Renombrar «${n}»`,
     renameHint: 'Los clientes que pidan el nombre antiguo dejarán de funcionar. Los routers que lo usan se actualizan.',
-    st: { ok: 'listo', router: 'router', upstream: 'modelo externo', unavailable: 'ningún proveedor lo ofrece', 'provider-disabled': 'proveedor desactivado', disabled: 'desactivado', ignored: 'el proxy lo ignora' },
-    routerOff: 'desactivado', cycleBadge: 'ciclo', usable: n => `${n} utilizable(s)`,
+    st: { ok: 'listo', router: 'router', upstream: 'modelo externo', unavailable: 'ningún proveedor lo ofrece', 'provider-disabled': 'proveedor desactivado', disabled: 'desactivado', ignored: 'el proxy lo ignora', 'cannot-answer': 'no puede responder' },
+    why: { 'router-off': 'ese router está desactivado', 'provider-off': 'sus cuentas o proveedores están desactivados', 'no-provider': 'ningún proveedor ofrece sus modelos', loop: 'solo vuelve a sí mismo en bucle', mixed: 'sus miembros no están disponibles por motivos distintos' },
+    routerOff: 'desactivado', cycleBadge: 'ciclo', usable: n => (n === 1 ? '1 utilizable' : `${n} utilizables`),
     w: {
       cycle: r => `${r}: se llama a sí mismo a través de otros routers (bucle). Una sola petición puede inundar el proxy de llamadas a sí mismo.`,
       'router-disabled': r => `${r}: desactivado.`,
@@ -83,6 +86,7 @@ const T = {
       unavailable: (r, m) => `${r} → ${m}: ningún proveedor activo ofrece este modelo.`,
       'provider-disabled': (r, m) => `${r} → ${m}: su proveedor o grupo está desactivado.`,
       disabled: (r, m) => `${r} → ${m}: desactivado.`,
+      'cannot-answer': (r, m) => `${r} → ${m}: este router no puede responder.`,
       ignored: (r, m) => `${r} → ${m}: la cuenta ya usa este nombre para otro modelo; el proxy ignora esta entrada.`,
       'shadows-model': r => `${r}: un proveedor ofrece también un modelo con este nombre; las peticiones se reparten con él.`,
       'self-key': r => `Grupo ${r}: llama a este proxy sin ninguna de sus claves de cliente.`,
@@ -121,6 +125,7 @@ let preview = null;
 let undo = null;
 let message = null;
 let busy = false;
+let tab = store.get(localStorage, 'rs-view') === 'list' ? 'list' : 'graph';
 const open = new Set();
 
 const $ = id => document.getElementById(id);
@@ -198,14 +203,22 @@ async function askPreview(extra) {
   return res.json();
 }
 
+/** Read the config and analyse it. A failure part way keeps what was on screen. */
 async function load() {
-  loaded = await fetchConfig();
-  ops = [];
-  inventory = { files: [], catalogs: {} };
-  const first = await askPreview();
-  const families = ['claude', 'codex', 'gemini', 'xai'].filter(f => loaded.yaml.includes(`${f}:`));
-  await loadInventory([...first.view.channels, ...families]);
-  preview = await askPreview();
+  const previous = { loaded, ops, inventory };
+  try {
+    loaded = await fetchConfig();
+    ops = [];
+    inventory = { files: [], catalogs: {} };
+    const first = await askPreview();
+    const families = ['claude', 'codex', 'gemini', 'xai'].filter(f => loaded.yaml.includes(`${f}:`));
+    await loadInventory([...first.view.channels, ...families]);
+    preview = await askPreview();
+  } catch (e) {
+    ({ loaded, ops, inventory } = previous);
+    throw e;
+  }
+  loaded.base = preview.view;
   loaded.warnings = preview.view.warnings.map(w => JSON.stringify(w));
 }
 
@@ -232,7 +245,7 @@ async function run(task) {
 }
 
 /** Stage one change; it is dropped again if it cannot be made. */
-function stage(op) {
+function stage(op, note) {
   return run(async () => {
     say(null);
     ops.push(op);
@@ -242,11 +255,24 @@ function stage(op) {
       ops.pop();
       throw e;
     }
+    if (note) say(note);
   });
 }
 
+function stepBack() {
+  return run(async () => {
+    say(null);
+    ops.pop();
+    preview = await askPreview();
+  });
+}
+
+/** A member the proxy would call as a router: nested under it, even if it cannot answer. */
+const nests = m => m.router && m.enabled && m.status !== 'provider-disabled';
+
 function dialog(title, body, confirmLabel) {
   const d = $('dialog');
+  if (d.open) d.close();
   return new Promise(resolve => {
     const done = value => { d.close(); resolve(value); };
     d.replaceChildren(
@@ -256,6 +282,12 @@ function dialog(title, body, confirmLabel) {
         h('button', { type: 'button', id: 'cancel', onclick: () => done(false) }, t('cancel'))),
     );
     d.oncancel = () => resolve(false);
+    d.onkeydown = e => {
+      if (e.key === 'Enter' && !e.defaultPrevented && !e.target.form && e.target.matches('input:not([type="checkbox"]):not([type="search"]):not([type="number"])')) {
+        e.preventDefault();
+        done(true);
+      }
+    };
     d.showModal();
   });
 }
@@ -267,7 +299,17 @@ function diffView(lines) {
   ];
 }
 
-const warningList = list => h('ul', { class: 'warnings' }, list.map(w => h('li', { 'data-code': w.code }, T[lang].w[w.code](w.router, w.member))));
+/** Why a warning about something that cannot answer happens. */
+function warningWhy(w) {
+  if (w.code !== 'cannot-answer' && w.code !== 'no-usable') return '';
+  const router = preview.view.routers.find(r => r.name === w.router);
+  const reason = w.code === 'no-usable' ? router?.reason : router?.members.find(m => m.name === w.member && m.status === 'cannot-answer')?.reason;
+  return reason ? ` ${T[lang].why[reason][0].toUpperCase()}${T[lang].why[reason].slice(1)}.` : '';
+}
+const warningList = (list, go) => h('ul', { class: 'warnings' }, list.map((w) => {
+  const text = `${T[lang].w[w.code](w.router, w.member)}${warningWhy(w)}`;
+  return h('li', { 'data-code': w.code }, go && w.code !== 'self-key' ? h('button', { type: 'button', class: 'link', onclick: () => go(w) }, text) : text);
+}));
 const trimEnd = s => s.replace(/\s+$/, '');
 /** Same lines in the same order; indentation and blank lines are the host's business. */
 const content = s => s.split('\n').map(l => l.trim()).filter(Boolean).join('\n');
@@ -287,6 +329,8 @@ async function save(next, done) {
     say(() => t('conflict'), true);
     return false;
   }
+  // Saved: nothing is pending any more, even if reading it back fails.
+  ops = [];
   const before = loaded.yaml;
   const savedTag = res.headers.get('etag');
   await load();
@@ -344,7 +388,7 @@ function destinations() {
   return [...groups, ...preview.view.channels.map(channel => ({ kind: 'oauth', channel }))];
 }
 
-function choices(list, router) {
+function choices(list, router = '') {
   if (list.kind === 'oauth') {
     const own = inventory.files.filter(f => f.provider === list.channel).flatMap(f => f.models);
     const routers = new Set(preview.view.routers.map(r => r.name));
@@ -397,6 +441,7 @@ async function renameRouter(name) {
   const input = h('input', { id: 'rename-to', value: name, maxlength: 200 });
   if (await dialog(T[lang].renameTitle(name), [input, h('p', { class: 'hint' }, t('renameHint'))], t('ok'))) {
     const groups = [...new Set(references(name).map(r => r.group))];
+    if (G.selected === `r:${lower(name)}`) G.selected = `r:${lower(input.value.trim())}`;
     stage({ op: 'rename_router', router: name, to: input.value.trim(), references: groups });
   }
 }
@@ -418,7 +463,7 @@ function routerNode(router, path, byName, nested = false) {
   details.addEventListener('toggle', () => details.open ? open.add(id) : open.delete(id));
   details.append(h('summary', {},
     nested ? h('span', { class: 'muted' }, t('members')) : h('span', { class: 'name' }, router.name),
-    badge('router', T[lang].usable(router.usable)),
+    badge(!router.enabled ? 'router-disabled' : router.usable ? 'router' : 'no-usable', router.enabled && !router.usable ? t('cannot') : T[lang].usable(router.usable)),
     !router.enabled && badge('router-disabled', t('routerOff')),
     router.in_cycle && badge('cycle', t('cycleBadge'))));
   details.append(h('div', { class: 'row' },
@@ -427,14 +472,15 @@ function routerNode(router, path, byName, nested = false) {
     h('button', { class: 'small danger act-delete', onclick: () => deleteRouter(router.name) }, t('del'))));
   details.append(h('ul', { class: 'members' }, router.members.map(m => {
     const base = { list: m.list, router: router.name, model: m.name };
-    const child = m.status === 'router' ? byName.get(m.name.toLowerCase()) : null;
+    const child = nests(m) ? byName.get(m.name.toLowerCase()) : null;
     const loops = child && [...path, router.name].some(n => n.toLowerCase() === child.name.toLowerCase());
     return h('li', { class: m.enabled ? '' : 'off', 'data-member': m.name },
       h('div', { class: 'row' },
         h('span', { class: 'name' }, m.name),
         badge(m.status, T[lang].st[m.status]),
+        m.status === 'cannot-answer' && h('span', { class: 'why' }, T[lang].why[m.reason]),
         loops && badge('cycle', t('cycleBadge')),
-        h('span', { class: 'muted' }, [listLabel(m.list), ...m.sources.filter(s => m.status !== 'upstream' && s !== `login:${m.list.channel}`)].join(' · '), m.priority ? ` · ${t('priority')} ${m.priority}` : ''),
+        h('span', { class: 'muted break' }, [listLabel(m.list), ...m.sources.filter(s => m.status !== 'upstream' && s !== `login:${m.list.channel}`)].join(' · '), m.priority ? ` · ${t('priority')} ${m.priority}` : ''),
         h('span', { class: 'spacer' }),
         h('button', { class: 'small act-member-toggle', onclick: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) }, m.enabled ? t('disable') : t('enable')),
         h('button', { class: 'small danger act-member-remove', onclick: () => stage({ op: 'remove_member', ...base }) }, t('remove'))),
@@ -450,12 +496,12 @@ function routerNode(router, path, byName, nested = false) {
 
 /** Top-level routers, plus one entry into any loop nothing else reaches. */
 function roots(routers, byName) {
-  const used = new Set(routers.flatMap(r => r.members.filter(m => m.status === 'router' && m.name.toLowerCase() !== r.name.toLowerCase()).map(m => m.name.toLowerCase())));
+  const used = new Set(routers.flatMap(r => r.members.filter(m => nests(m) && m.name.toLowerCase() !== r.name.toLowerCase()).map(m => m.name.toLowerCase())));
   const seen = new Set();
   const visit = r => {
     if (!r || seen.has(r.name.toLowerCase())) return;
     seen.add(r.name.toLowerCase());
-    r.members.filter(m => m.status === 'router').forEach(m => visit(byName.get(m.name.toLowerCase())));
+    r.members.filter(nests).forEach(m => visit(byName.get(m.name.toLowerCase())));
   };
   const out = routers.filter(r => !used.has(r.name.toLowerCase()));
   out.forEach(visit);
@@ -472,19 +518,19 @@ function groupCard(g) {
       h('span', { class: 'name' }, g.name || `#${g.index + 1}`),
       badge(g.points_here ? 'router' : 'upstream', g.points_here ? t('pointsHere') : t('external')),
       g.disabled && badge('provider-disabled', t('disabledGroup')),
-      h('span', { class: 'muted' }, g.base_url)),
+      h('span', { class: 'muted break' }, g.base_url)),
     g.editable && h('div', { class: 'row' },
       h('label', {}, `${t('priority')} `, priority),
       h('button', { class: 'small', onclick: () => stage({ op: 'set_group', group: g.index, priority: Math.trunc(Number(priority.value) || 0) }) }, t('set')),
       h('button', { class: 'small act-group-toggle', onclick: () => stage({ op: 'set_group', group: g.index, disabled: !g.disabled }) }, g.disabled ? t('enable') : t('disable'))));
 }
 
-function newGroupForm() {
-  const name = h('input', { id: 'group-name', value: 'routers', required: true });
-  const url = h('input', { id: 'group-url', value: `http://127.0.0.1:${preview.view.settings.port}/v1`, required: true, size: 30 });
+function newGroupForm(after) {
+  const name = h('input', { value: 'routers', required: true });
+  const url = h('input', { value: `http://127.0.0.1:${preview.view.settings.port}/v1`, required: true, size: 30 });
   return h('form', {
-    class: 'form', id: 'new-group',
-    onsubmit: e => { e.preventDefault(); stage({ op: 'create_group', name: name.value.trim(), base_url: url.value.trim() }); },
+    class: 'form', id: after ? 'new-group-dialog' : 'new-group',
+    onsubmit: e => { e.preventDefault(); after?.(); stage({ op: 'create_group', name: name.value.trim(), base_url: url.value.trim() }); },
   }, h('label', {}, t('name'), name), h('label', {}, t('baseUrl'), url), h('button', {}, t('newGroup')), h('p', { class: 'hint' }, t('groupHint')));
 }
 
@@ -493,7 +539,14 @@ function render() {
   document.querySelectorAll('[data-i]').forEach(el => { el.textContent = t(el.dataset.i); });
   $('login').hidden = !!preview;
   $('app').hidden = !preview;
-  $('reload').hidden = $('logout').hidden = !preview;
+  $('reload').hidden = $('logout').hidden = $('tabs').hidden = !preview;
+  const graph = !!preview && tab === 'graph';
+  document.body.classList.toggle('graph-mode', graph);
+  $('tabs').setAttribute('aria-label', t('views'));
+  for (const name of ['graph', 'list']) {
+    $(`tab-${name}`).setAttribute('aria-selected', String(tab === name));
+    $(`tab-${name}`).setAttribute('tabindex', tab === name ? '0' : '-1');
+  }
   const box = $('message');
   box.hidden = !message;
   box.className = message?.error ? 'error' : '';
@@ -505,10 +558,29 @@ function render() {
   if (ops.length) {
     bar.append(h('span', {}, T[lang].pending(ops.length)),
       h('button', { class: 'primary', id: 'review', onclick: applyStaged }, t('review')),
+      h('button', { id: 'step-back', onclick: stepBack }, t('stepBack')),
       h('button', { id: 'discard', onclick: () => run(async () => { ops = []; say(null); preview = await askPreview(); }) }, t('discard')));
   } else if (undo) {
     bar.append(h('button', { id: 'undo', onclick: undoLast }, t('undo')));
   }
+  // Phone sheets stop above the bar, so reviewing is always within reach.
+  document.documentElement.style.setProperty('--bar-height', `${bar.hidden ? 0 : bar.offsetHeight}px`);
+  // Rebuilding the view must not drop the keyboard user's place.
+  const focused = document.activeElement?.dataset?.key;
+  const inDetails = !!document.activeElement?.closest?.('#inspector');
+  const caret = document.activeElement?.selectionStart;
+  if (graph) renderGraph();
+  else renderList();
+  if (focused) {
+    const el = document.querySelector(`[data-key="${CSS.escape(focused)}"]`);
+    el?.focus({ preventScroll: true });
+    // The control used is gone (a removed member, say): stay in the same panel.
+    if (!el && inDetails) $('inspector')?.querySelector('h2')?.focus({ preventScroll: true });
+    if (el && caret !== undefined && caret !== null) el.setSelectionRange(caret, caret);
+  }
+}
+
+function renderList() {
   const view = preview.view;
   const byName = new Map(view.routers.map(r => [r.name.toLowerCase(), r]));
   const s = view.settings;
@@ -519,7 +591,7 @@ function render() {
       : h('span', { class: 'muted' }, t('noWarnings'))),
     h('h2', {}, t('routers')),
     h('div', { id: 'routers' }, view.routers.length
-      ? roots(view.routers, byName).map(r => h('div', { class: 'card' }, routerNode(r, [], byName)))
+      ? roots(view.routers, byName).map(r => h('div', { class: `card${r.enabled && !r.usable ? ' dead' : ''}` }, routerNode(r, [], byName)))
       : h('p', { class: 'muted' }, t('noRouters'))),
     h('div', { class: 'card' }, h('strong', {}, t('newRouter')), memberForm('new-router', null, null)),
     h('h2', {}, t('groups')),
@@ -533,6 +605,28 @@ function render() {
       h('p', { class: 'hint' }, t('routingHint'))));
 }
 
+function showTab(name) {
+  tab = name;
+  store.set(localStorage, 'rs-view', name);
+  say(null);
+  render();
+}
+for (const name of ['graph', 'list']) {
+  $(`tab-${name}`).addEventListener('click', () => showTab(name));
+}
+$('tabs').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  showTab(tab === 'graph' ? 'list' : 'graph');
+  $(`tab-${tab}`).focus();
+});
+document.addEventListener('keydown', e => {
+  const typing = e.target.closest?.('input, select, textarea, dialog');
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !typing && ops.length) {
+    e.preventDefault();
+    stepBack();
+  }
+});
+
 $('login').addEventListener('submit', e => {
   e.preventDefault();
   key = $('key').value;
@@ -543,6 +637,7 @@ $('login').addEventListener('submit', e => {
 $('reload').addEventListener('click', () => run(async () => { say(null); await load(); }));
 $('logout').addEventListener('click', () => {
   key = ''; loaded = null; preview = null; undo = null; ops = [];
+  Object.assign(G, { selected: null, fitted: false, query: '', isolate: false, sheet: null });
   store.set(sessionStorage, 'rs-key', null);
   say(null);
   render();
@@ -560,5 +655,3 @@ $('theme').addEventListener('click', () => {
   root.dataset.theme = dark ? 'light' : 'dark';
   store.set(localStorage, 'rs-theme', root.dataset.theme);
 });
-render();
-if (key) run(load);

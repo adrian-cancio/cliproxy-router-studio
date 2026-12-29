@@ -698,3 +698,161 @@ fn one_model_served_by_two_providers_is_not_a_router() {
     let r = run(yaml, vec![]).unwrap();
     assert!(r.view.routers.is_empty(), "{:?}", r.view.routers);
 }
+
+/// Two routers behind `router-main`, one of them a login alias, plus a router above.
+const NESTED: &str = "\
+config-version: 8
+server: {port: 8317}
+oauth:
+  model-alias:
+    claude:
+      - {name: claude-opus-5, alias: router-claude, fork: true}
+api-keys:
+  openai-compatibility:
+    - name: hub
+      base-url: http://127.0.0.1:8317/v1
+      models:
+        - {name: router-claude, alias: router-main}
+        - {name: fake-gemini, alias: router-main}
+        # - {name: router-main, alias: parked}
+        - {name: router-main, alias: top}
+    - name: google
+      base-url: https://google.example.invalid/v1
+      models: [{name: gemini-demo, alias: fake-gemini}]
+";
+
+#[test]
+fn a_member_router_that_cannot_answer_is_not_reported_as_disabled() {
+    let go = |yaml: &str| {
+        preview(&Request {
+            yaml: yaml.into(),
+            // The only account behind `router-claude` is switched off.
+            inventory: Inventory {
+                files: vec![AuthFile {
+                    provider: "claude".into(),
+                    disabled: true,
+                    models: Vec::new(),
+                }],
+                catalogs: Default::default(),
+            },
+            origin: Origin::default(),
+            ops: vec![],
+            disk: None,
+            host_version: String::new(),
+            restore: None,
+        })
+        .unwrap()
+    };
+    let member = |r: &Response, router_name: &str, name: &str| {
+        let found = router(r, router_name)
+            .members
+            .iter()
+            .find(|m| m.name == name)
+            .unwrap();
+        serde_json::to_value(found).unwrap()
+    };
+
+    let r = go(NESTED);
+    let m = member(&r, "router-main", "router-claude");
+    assert_eq!(m["enabled"], true);
+    assert_eq!(m["status"], "cannot-answer", "{m}");
+    assert_eq!(m["reason"], "provider-off");
+    assert_eq!(m["router"], true);
+    assert!(warned(&r, "cannot-answer", "router-main"));
+    assert!(!warned(&r, "disabled", "router-main"));
+    assert_eq!(router(&r, "router-main").usable, 1);
+    assert_eq!(member(&r, "top", "router-main")["status"], "router");
+    // Switched off by the user stays "disabled", whatever the target can do.
+    assert_eq!(member(&r, "parked", "router-main")["status"], "disabled");
+
+    // With the other member's provider off too, nothing above can answer either.
+    let off = NESTED.replace(
+        "    - name: google\n",
+        "    - name: google\n      disabled: true\n",
+    );
+    let r = go(&off);
+    assert_eq!(router(&r, "router-main").usable, 0);
+    let m = member(&r, "top", "router-main");
+    assert_eq!(m["status"], "cannot-answer", "{m}");
+    assert_eq!(m["reason"], "provider-off");
+
+    // A router the user switched off says so through its parents.
+    let gone = NESTED.replace(
+        "      - {name: claude-opus-5, alias: router-claude, fork: true}\n",
+        "      []\n      #~ - {name: claude-opus-5, alias: router-claude, fork: true}\n",
+    );
+    let m = member(&go(&gone), "router-main", "router-claude");
+    assert_eq!(m["status"], "cannot-answer", "{m}");
+    assert_eq!(m["reason"], "router-off");
+}
+
+#[test]
+fn switched_off_members_still_say_who_serves_them() {
+    let yaml = NESTED.replace(
+        "        - {name: fake-gemini, alias: router-main}\n",
+        "        # - {name: fake-gemini, alias: router-main}\n",
+    );
+    let r = run(&yaml, vec![]).unwrap();
+    let m = router(&r, "router-main")
+        .members
+        .iter()
+        .find(|m| m.name == "fake-gemini")
+        .unwrap();
+    assert_eq!(m.status, "disabled");
+    assert_eq!(m.sources, ["google"]);
+}
+
+#[test]
+fn a_shared_dead_router_gives_one_reason_through_every_path() {
+    let yaml = "\
+api-keys:
+  openai-compatibility:
+    - name: hub
+      base-url: http://127.0.0.1:8317/v1
+      models:
+        - {name: left, alias: top}
+        - {name: right, alias: top}
+        - {name: shared, alias: left}
+        - {name: shared, alias: right}
+        - {name: gone, alias: shared}
+        - {name: loop-a, alias: loop-b}
+        - {name: loop-b, alias: loop-a}
+        - {name: loop-a, alias: beside}
+        - {name: up, alias: beside}
+    - name: far
+      disabled: true
+      base-url: https://far.example.invalid/v1
+      models: [{name: x, alias: gone}]
+    - name: near
+      base-url: https://near.example.invalid/v1
+      models: [{name: y, alias: up}]
+";
+    let r = run(yaml, vec![]).unwrap();
+    for name in ["shared", "left", "right", "top"] {
+        assert_eq!(router(&r, name).reason, "provider-off", "{name}");
+    }
+    // A router outside a loop is told about the member that only loops.
+    assert!(warned(&r, "cannot-answer", "beside"));
+    assert!(!warned(&r, "cannot-answer", "loop-a"));
+}
+
+#[test]
+fn a_switched_off_member_does_not_hide_a_shadowed_router_name() {
+    // A provider key also serves a model called `mix`, and the one the switched-off
+    // member names.
+    let yaml = "\
+api-keys:
+  claude:
+    - models: [{name: mix}, {name: two}]
+  openai-compatibility:
+    - name: hub
+      base-url: http://127.0.0.1:8317/v1
+      models:
+        - {name: one, alias: mix}
+        # - {name: two, alias: mix}
+    - name: far
+      base-url: https://far.example.invalid/v1
+      models: [{name: x, alias: one}]
+";
+    assert!(warned(&run(yaml, vec![]).unwrap(), "shadows-model", "mix"));
+}

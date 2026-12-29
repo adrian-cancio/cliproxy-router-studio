@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launch } from './browser.mjs';
+import { graphChecks } from './graph.mjs';
 import { BASE, CLIENT_KEY, CONFIG, DIR, MGMT_KEY, sleep, start } from './harness.mjs';
 
 const shots = path.resolve(process.env.RS_SHOTS || path.join(DIR, '..', 'screenshots'));
@@ -27,7 +28,7 @@ try {
   });
 
   const assets = [];
-  for (const name of ['ui', 'app.js', 'style.css']) assets.push(await (await fetch(`${BASE}/v0/resource/plugins/router-studio/${name}`)).text());
+  for (const name of ['ui', 'app.js', 'graph.js', 'style.css']) assets.push(await (await fetch(`${BASE}/v0/resource/plugins/router-studio/${name}`)).text());
   const noKey = await fetch(`${BASE}/v0/management/router-studio/preview`, { method: 'POST', body: '{}' });
   check('public assets hold no config data and preview needs the key', () => {
     for (const secret of [MGMT_KEY, CLIENT_KEY, 'demo-upstream-key', 'router-main', 'fake-anthropic']) {
@@ -50,8 +51,11 @@ try {
   const login = async () => {
     await page.go(ui);
     await page.run(`document.getElementById('key').value = ${JSON.stringify(MGMT_KEY)}; document.querySelector('#login button').click()`);
-    await page.until('!document.getElementById("app").hidden && document.querySelector("#routers .router")', 'router tree');
+    await page.until('!document.getElementById("app").hidden', 'app');
     await page.idle();
+    // The graph is the default; these checks drive the list.
+    await page.click('#tab-list');
+    await page.until('document.querySelector("#routers .router")', 'router tree');
   };
   const top = (name) => `#routers > .card > details.router[data-router="${name}"]`;
   const member = (router, name) => `${top(router)} > ul.members > li[data-member="${name}"] > .row`;
@@ -246,8 +250,9 @@ try {
   await page.run('localStorage.clear(); sessionStorage.clear()').catch(() => {});
   await page.go(ui);
   await page.run(`document.getElementById('key').value = ${JSON.stringify(MGMT_KEY)}; document.querySelector('#login button').click()`);
-  await page.until('!document.getElementById("app").hidden && document.querySelector("#new-group")', 'empty page');
+  await page.until('!document.getElementById("app").hidden', 'empty page');
   await page.idle();
+  await page.click('#tab-list');
   await setLang('en');
   const none = await page.run('document.querySelectorAll("#routers .router").length');
   await page.run('document.querySelector("#new-group").requestSubmit()');
@@ -279,6 +284,15 @@ try {
   check('routers keep working after uninstalling the plugin', () => {
     assert.ok(!gone.plugins.some((p) => p.registered), JSON.stringify(gone));
     assert.deepEqual(set(still), ['claude-demo', 'gemini-demo']);
+  });
+  await page.go('about:blank');
+  await proxy.stop();
+  const soFar = page.errors.length;
+  const asked = page.requests.length;
+  await graphChecks({ page, check, shots });
+  check('graph: no script errors, CSP violations or outside requests', () => {
+    assert.deepEqual(page.errors.slice(soFar).filter((e) => !/favicon/.test(e)), []);
+    assert.deepEqual(page.requests.slice(asked).filter((u) => !u.startsWith(BASE) && !u.startsWith('about:') && !u.startsWith('data:')), []);
   });
   console.log(`\n${checks} checks passed. Screenshots in ${shots}`);
 } finally {

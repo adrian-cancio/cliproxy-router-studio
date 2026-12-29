@@ -53,9 +53,14 @@ pub struct Member {
     pub name: String,
     pub list: ListRef,
     pub enabled: bool,
-    /// `ok`, `router`, `upstream`, `unavailable`, `provider-disabled`, `disabled`
-    /// or `ignored`.
+    /// `ok`, `router`, `cannot-answer`, `upstream`, `unavailable`,
+    /// `provider-disabled`, `disabled` (switched off by the user) or `ignored`.
     pub status: &'static str,
+    /// The member names another router through this proxy.
+    pub router: bool,
+    /// Why a `cannot-answer` member cannot: `router-off`, `provider-off`,
+    /// `no-provider`, `loop` or `mixed`.
+    pub reason: &'static str,
     pub priority: i64,
     pub sources: Vec<String>,
 }
@@ -65,6 +70,8 @@ pub struct Router {
     pub name: String,
     pub enabled: bool,
     pub usable: usize,
+    /// Why no member can answer (same values as [`Member::reason`]), else empty.
+    pub reason: &'static str,
     pub in_cycle: bool,
     pub members: Vec<Member>,
 }
@@ -307,6 +314,60 @@ fn reaches(
     })
 }
 
+/// Why the router `name`, which cannot answer, cannot.
+fn blocked(
+    name: &str,
+    routers: &[Raw],
+    index: &BTreeMap<String, usize>,
+    graph: &BTreeMap<String, Vec<String>>,
+    sources: &Sources,
+    known: &mut BTreeMap<String, &'static str>,
+) -> &'static str {
+    if let Some(reason) = known.get(name) {
+        return reason;
+    }
+    let Some(router) = index.get(name).map(|at| &routers[*at]) else {
+        return "no-provider";
+    };
+    // Recursion stops at any router on a loop, so it always ends.
+    let reason = if reaches(name, name, graph, &mut BTreeSet::new()) {
+        "loop"
+    } else {
+        let causes: BTreeSet<&str> = router
+            .members
+            .iter()
+            .filter(|m| m.enabled)
+            .map(|m| match m.status {
+                "provider-disabled" => "provider-off",
+                "unavailable" | "ignored" => "no-provider",
+                _ if m.router => blocked(
+                    &m.name.to_lowercase(),
+                    routers,
+                    index,
+                    graph,
+                    sources,
+                    known,
+                ),
+                _ if sources.state(&m.name) == Some(false) => "provider-off",
+                _ => "no-provider",
+            })
+            .collect();
+        match (causes.len(), causes.first()) {
+            (0, _) => "router-off",
+            (1, Some(only)) => match *only {
+                "router-off" => "router-off",
+                "provider-off" => "provider-off",
+                "no-provider" => "no-provider",
+                "loop" => "loop",
+                _ => "mixed",
+            },
+            _ => "mixed",
+        }
+    };
+    known.insert(name.to_owned(), reason);
+    reason
+}
+
 pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<View, String> {
     let root = text.parse()?;
     let groups = provider_groups(&root, origin);
@@ -391,13 +452,16 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
                 list: list.clone(),
                 enabled: e.enabled,
                 status: if e.enabled { status } else { "disabled" },
+                router: false,
+                reason: "",
                 priority,
                 sources: labels,
             });
         }
     }
 
-    // A router is live when some list the proxy reads gives it an enabled entry.
+    // A router is live when some list the proxy reads gives it an enabled entry:
+    // only calls to a live router come back through this proxy.
     let live: BTreeSet<String> = raw
         .iter()
         .filter(|r| {
@@ -407,23 +471,19 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
         })
         .map(|r| r.name.to_lowercase())
         .collect();
+    // Members of groups that point here: another router, or a model by name.
     for router in &mut raw {
         for m in &mut router.members {
-            if !m.status.is_empty() {
+            let ListRef::Compat { group } = &m.list else {
+                continue;
+            };
+            if !groups[*group].points_here {
                 continue;
             }
-            let key = m.name.to_lowercase();
-            m.status = if live.contains(&key) {
-                "router"
-            } else {
+            m.router = index.contains_key(&m.name.to_lowercase());
+            if !m.router {
                 m.sources = sources.labels(&m.name);
-                match sources.state(&m.name) {
-                    Some(true) => "ok",
-                    Some(false) => "provider-disabled",
-                    None if index.contains_key(&key) => "disabled",
-                    None => "unavailable",
-                }
-            };
+            }
         }
     }
 
@@ -434,7 +494,7 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
             let next = r
                 .members
                 .iter()
-                .filter(|m| m.status == "router")
+                .filter(|m| m.status.is_empty() && live.contains(&m.name.to_lowercase()))
                 .map(|m| m.name.to_lowercase())
                 .collect();
             (r.name.to_lowercase(), next)
@@ -442,10 +502,11 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
         .collect();
 
     // Fixed point: a router is usable through a sub-router only if that one is.
+    // An empty status is a member still to be resolved by name.
     let mut usable: BTreeSet<String> = BTreeSet::new();
     let works = |m: &Member, usable: &BTreeSet<String>| match m.status {
-        "ok" | "upstream" => true,
-        "router" => usable.contains(&m.name.to_lowercase()),
+        "ok" | "upstream" | "router" => true,
+        "" => usable.contains(&m.name.to_lowercase()) || sources.state(&m.name) == Some(true),
         _ => false,
     };
     loop {
@@ -457,6 +518,39 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
         }
         if usable.len() == before {
             break;
+        }
+    }
+
+    // Reasons read the unresolved members, so collect them before resolving.
+    let mut known = BTreeMap::new();
+    let reasons: BTreeMap<String, &'static str> = index
+        .keys()
+        .filter(|key| !usable.contains(*key))
+        .map(|key| {
+            let reason = blocked(key, &raw, &index, &graph, &sources, &mut known);
+            (key.clone(), reason)
+        })
+        .collect();
+    for router in &mut raw {
+        for m in &mut router.members {
+            if !m.status.is_empty() {
+                continue;
+            }
+            let key = m.name.to_lowercase();
+            m.status = if m.router && usable.contains(&key) {
+                "router"
+            } else {
+                m.sources = sources.labels(&m.name);
+                match sources.state(&m.name) {
+                    Some(true) => "ok",
+                    _ if m.router => {
+                        m.reason = reasons.get(&key).copied().unwrap_or("mixed");
+                        "cannot-answer"
+                    }
+                    Some(false) => "provider-disabled",
+                    None => "unavailable",
+                }
+            };
         }
     }
 
@@ -474,7 +568,11 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
             let key = r.name.to_lowercase();
             let in_cycle = reaches(&key, &key, &graph, &mut BTreeSet::new());
             let enabled = r.members.iter().any(|m| m.enabled);
-            let count = r.members.iter().filter(|m| works(m, &usable)).count();
+            let count = r
+                .members
+                .iter()
+                .filter(|m| matches!(m.status, "ok" | "upstream" | "router"))
+                .count();
             if in_cycle {
                 warn("cycle", &r.name, "");
             }
@@ -490,17 +588,25 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
                     "unavailable" => warn("unavailable", &r.name, &m.name),
                     "provider-disabled" => warn("provider-disabled", &r.name, &m.name),
                     "disabled" => warn("disabled", &r.name, &m.name),
+                    // A router on a loop already has its own warning.
+                    "cannot-answer" if !in_cycle => warn("cannot-answer", &r.name, &m.name),
                     "ignored" => warn("ignored", &r.name, &m.name),
                     _ => {}
                 }
             }
             // A real provider outside this router also answers to its name.
-            let own: BTreeSet<&String> = r.members.iter().flat_map(|m| &m.sources).collect();
+            let own: BTreeSet<&String> = r
+                .members
+                .iter()
+                .filter(|m| m.enabled)
+                .flat_map(|m| &m.sources)
+                .collect();
             if sources.labels(&r.name).iter().any(|l| !own.contains(l)) {
                 warn("shadows-model", &r.name, "");
             }
             Router {
                 usable: count,
+                reason: reasons.get(&key).copied().unwrap_or_default(),
                 enabled,
                 in_cycle,
                 name: r.name,
