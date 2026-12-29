@@ -17,6 +17,7 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ID = "router-studio"
 EXTENSION = {"linux": "so", "darwin": "dylib", "windows": "dll"}
+ARCHES = ["amd64", "arm64"]
 VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
 
 
@@ -57,12 +58,21 @@ def main() -> None:
     parser.add_argument("command", choices=["zip", "checksums"])
     parser.add_argument("--lib", type=pathlib.Path)
     parser.add_argument("--goos", choices=sorted(EXTENSION))
-    parser.add_argument("--goarch", choices=["amd64", "arm64"])
+    parser.add_argument("--goarch", choices=ARCHES)
     parser.add_argument("--out", type=pathlib.Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
     if args.command == "checksums":
+        # The plugin store rejects a release that misses any of these.
+        missing = [
+            name
+            for goos in sorted(EXTENSION)
+            for goarch in ARCHES
+            if not (args.out / (name := f"{ID}_{VERSION}_{goos}_{goarch}.zip")).is_file()
+        ]
+        if missing:
+            sys.exit(f"missing from {args.out}: {', '.join(missing)}")
         lines = [
             f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n"
             for f in sorted(args.out.glob(f"{ID}_{VERSION}_*.zip"))

@@ -12,6 +12,7 @@ TARGETS=(
   "x86_64-apple-darwin darwin amd64 librouter_studio.dylib"
   "aarch64-apple-darwin darwin arm64 librouter_studio.dylib"
   "x86_64-pc-windows-gnu windows amd64 router_studio.dll"
+  "aarch64-pc-windows-gnullvm windows arm64 router_studio.dll"
 )
 
 # Keep the builder's folders out of the panic messages inside the libraries.

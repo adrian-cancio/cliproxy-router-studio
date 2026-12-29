@@ -27,7 +27,7 @@ curl -X POST -H "Authorization: Bearer $KEY" \
 
 ### By hand
 
-1. From the latest release, download `router-studio_<version>_<os>_<arch>.zip` and `checksums.txt`, check them, and unzip the library into your plugins folder:
+1. From the latest release, download `checksums.txt` and the archive for your proxy's system, check it, and unzip the library into your plugins folder. Releases carry `router-studio_<version>_<os>_<arch>.zip` for `linux`, `darwin` (macOS) and `windows`, each as `amd64` and `arm64`.
 
    ```sh
    sha256sum -c --ignore-missing checksums.txt
@@ -155,12 +155,13 @@ The `⋯` button on a router, in the side panel or on its card, has every action
 
 ## Compatibility
 
-Plugin ABI v1, plugin id `router-studio`.
+Plugin ABI v1, plugin id `router-studio`. Unless a row says otherwise, the checks were run on v0.3.3; v0.3.4 has the same plugin code and adds the Windows arm64 build.
 
 | Build | Checked |
 | --- | --- |
 | Linux x86-64 (glibc) | Full browser and save tests on CLIProxyAPI (Go) 8.1.40 and cliproxy-rs 0.4.8. |
 | Windows x86-64 | Loads and answers over the plugin ABI on Windows (CI); also inside the official 8.1.40 Windows binary under Wine. |
+| Windows arm64 | Cross-built, with the format, architecture and exported entry point checked; **never run**. |
 | Linux arm64 (glibc) | Loads and answers over the plugin ABI on arm64 (CI); **not tried inside a proxy**. |
 | macOS x86-64, arm64 | Loads and answers over the plugin ABI on macOS (CI); **not tried inside a proxy**. |
 
@@ -203,7 +204,7 @@ CLIPROXY_BIN=/path/to/cliproxy RS_PORT=18480 node e2e/demo.mjs
 
 The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_SHOTS`.
 
-`scripts/release.sh` cross-builds every platform into `dist/` with its `checksums.txt`; it needs [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) and zig (`pip install cargo-zigbuild ziglang`). The `platforms` workflow, run by hand, builds them and loads each on its own operating system.
+`scripts/release.sh` cross-builds every platform into `dist/` with its `checksums.txt`; it needs [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) and zig (`pip install cargo-zigbuild ziglang`). The `platforms` workflow, run by hand, builds them and loads each on its own operating system and architecture.
 
 | Path | Contents |
 | --- | --- |

@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-gnu
+      - run: rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-gnu aarch64-pc-windows-gnullvm
       - run: python3 -m pip install --break-system-packages cargo-zigbuild==0.25.1 ziglang==0.17.1
       - run: ./scripts/release.sh
       - uses: actions/upload-artifact@v7
@@ -24,20 +24,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04, platform: linux_amd64 }
-          - { runner: ubuntu-24.04-arm, platform: linux_arm64 }
-          - { runner: macos-15-intel, platform: darwin_amd64 }
-          - { runner: macos-15, platform: darwin_arm64 }
-          - { runner: windows-2025, platform: windows_amd64 }
+          - { runner: ubuntu-24.04, platform: linux_amd64, python: x64 }
+          - { runner: ubuntu-24.04-arm, platform: linux_arm64, python: arm64 }
+          - { runner: macos-15-intel, platform: darwin_amd64, python: x64 }
+          - { runner: macos-15, platform: darwin_arm64, python: arm64 }
+          - { runner: windows-2025, platform: windows_amd64, python: x64 }
+          - { runner: windows-11-arm, platform: windows_arm64, python: arm64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+          # A library only loads into an interpreter of its own architecture.
+          architecture: ${{ matrix.python }}
       - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist
+      - run: python -c "import sysconfig; print(sysconfig.get_platform())"
       - shell: bash
         run: python scripts/smoke.py dist/*_${{ matrix.platform }}.zip

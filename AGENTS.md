@@ -12,4 +12,5 @@ Management-only CLIProxy plugin: a visual router editor. Read `README.md` for th
 - Checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, then `node e2e/{run,fixtures,stress}.mjs`.
 - Test only against throwaway proxies with fake data, never a real instance.
 - The Go CLIProxyAPI rewrites the file on save: check config-format changes against it too (`CLIPROXY_BIN`).
-- A release is `scripts/release.sh`; the version comes from `Cargo.toml`. README screenshots use fake data only.
+- A release is `scripts/release.sh`; the version comes from `Cargo.toml`. The plugin store rejects one without all six platforms: keep the script and the `platforms.yml` matrix in step.
+- README screenshots use fake data only.
