@@ -1,4 +1,4 @@
-# Run by hand: builds the release zips and loads each one on its own platform.
+# Run manually: builds the release zips and loads each one on its own platform.
 # It publishes nothing.
 name: platforms
 on: workflow_dispatch
