@@ -1,0 +1,43 @@
+# Run by hand: builds the release zips and loads each one on its own platform.
+# It publishes nothing.
+name: platforms
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-gnu
+      - run: python3 -m pip install --break-system-packages cargo-zigbuild==0.25.1 ziglang==0.17.1
+      - run: ./scripts/release.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  load:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, platform: linux_amd64 }
+          - { runner: ubuntu-24.04-arm, platform: linux_arm64 }
+          - { runner: macos-15-intel, platform: darwin_amd64 }
+          - { runner: macos-15, platform: darwin_arm64 }
+          - { runner: windows-2025, platform: windows_amd64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - shell: bash
+        run: python scripts/smoke.py dist/*_${{ matrix.platform }}.zip

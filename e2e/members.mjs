@@ -37,6 +37,7 @@ export async function memberChecks({ page, check, shots }) {
   const read = () => fs.readFileSync(CONFIG, 'utf8');
   const set = (list) => [...new Set(list)].sort();
   const proxy = await start(config);
+  const host = (await proxy.api('/v8/management/config.yaml')).headers.get('x-cpa-version') || '';
   const node = (name) => `.world .node[data-node="r:${name}"]`;
   const has = (selector) => page.run(`!!document.querySelector(${JSON.stringify(selector)})`);
   const text = (selector) => page.run(`document.querySelector(${JSON.stringify(selector)})?.textContent || ''`);
@@ -231,6 +232,8 @@ export async function memberChecks({ page, check, shots }) {
         assert.ok(!asModel, 'drawn as a model');
       }
       assert.match(warned, /\+ .*# router-studio empty router: core-router-kimi/);
+      // Only the Go host deletes a login channel with nothing switched on.
+      assert.equal(/deletes what is parked there/.test(warned), !host.startsWith('cliproxy-rs'), host);
       assert.match(warned, /empty, so requests for it fail until you add a member\. A comment in the config keeps its name\./);
       assert.match(answers[0][0], /^HTTP /);
       assert.deepEqual(answers[1], ['claude-demo']);

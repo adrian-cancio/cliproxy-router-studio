@@ -1106,3 +1106,66 @@ fn a_leftover_marker_never_hides_a_real_model() {
     assert!(!names.contains(&"claude-sonnet-5"), "{names:?}");
     assert_eq!(router(&out, "core-router").members.len(), 2);
 }
+
+/// The Go host rewrites the file on save and pulls the comment out to its list's key.
+#[test]
+fn an_empty_router_keeps_its_list_after_the_go_host_moves_the_comment() {
+    let oauth = ALIAS.replace(
+        "    codex:\n      # the only one\n      - name: gpt-5.5\n        alias: core-router-codex\n        fork: true\n        force-mapping: true\n",
+        "    codex: []\n    # router-studio empty router: core-router-codex\n",
+    );
+    let group = ALIAS.replace(
+        "      models:\n        - name: core-router-codex\n          alias: core-router\n        - name: claude-sonnet-5\n          alias: core-router\n        - name: core-router-codex\n          alias: core-router-fb\n",
+        "      models: []\n      # router-studio empty router: spare\n    - name: other\n      base-url: https://other.example.invalid/v1\n",
+    );
+    let mut reloaded = inventory();
+    reloaded.files[1]
+        .models
+        .retain(|m| m != "core-router-codex");
+    let read = |yaml: &str, ops| {
+        preview(&Request {
+            inventory: reloaded.clone(),
+            ..request(yaml, ops)
+        })
+        .unwrap()
+    };
+    for (yaml, name, home) in [
+        (oauth, "core-router-codex", codex()),
+        (group, "spare", engine()),
+    ] {
+        let out = read(&yaml, vec![]);
+        assert_eq!(router(&out, name).home.as_ref(), Some(&home), "{yaml}");
+        let filled = read(&yaml, vec![add(home.clone(), name, "gpt-6")]);
+        assert_eq!(members(&filled, name)[0].0, "gpt-6");
+        assert!(!filled.yaml.contains("empty router"), "{}", filled.yaml);
+    }
+}
+
+/// The Go host deletes a login channel with nothing switched on, comments and all,
+/// the next time it saves its own config.
+#[test]
+fn go_hosts_are_warned_about_what_they_would_delete() {
+    let lost = |host: &str, ops: Vec<Op>| -> Vec<(String, String)> {
+        let out = preview(&Request {
+            host_version: host.into(),
+            ..request(ALIAS, ops)
+        })
+        .unwrap();
+        let found = out.view.warnings.iter().filter(|w| w.code == "go-drops");
+        found
+            .map(|w| (w.router.clone(), w.member.clone()))
+            .collect()
+    };
+    let off = || vec![member(codex(), "core-router-codex", "gpt-5.5", false)];
+    let emptied = || vec![remove(codex(), "core-router-codex", "gpt-5.5")];
+    let want = vec![("core-router-codex".to_string(), "codex".to_string())];
+    assert_eq!(lost("8.1.40", off()), want);
+    assert_eq!(lost("8.1.40", emptied()), want);
+    assert!(lost("cliproxy-rs-0.4.8", off()).is_empty());
+    assert!(lost("", off()).is_empty());
+    // Anything else switched on in the channel keeps it.
+    let mut beside = vec![add(codex(), "other", "gpt-6")];
+    beside.extend(off());
+    assert!(lost("8.1.40", beside).is_empty());
+    assert!(lost("8.1.40", vec![]).is_empty());
+}

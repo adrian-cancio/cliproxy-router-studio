@@ -1146,7 +1146,7 @@ function inspectOther(model, n) {
 }
 
 /** What breaks requests first, then what merely deserves a look. */
-const SEVERITY = ['cycle', 'empty', 'no-usable', 'cannot-answer', 'unavailable', 'self-key', 'provider-disabled', 'ignored', 'router-disabled', 'shadows-model', 'disabled', 'single'];
+const SEVERITY = ['cycle', 'go-drops', 'empty', 'no-usable', 'cannot-answer', 'unavailable', 'self-key', 'provider-disabled', 'ignored', 'router-disabled', 'shadows-model', 'disabled', 'single'];
 const bySeverity = list => [...list].sort((a, b) => SEVERITY.indexOf(a.code) - SEVERITY.indexOf(b.code));
 
 function inspectNothing() {

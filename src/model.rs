@@ -419,6 +419,39 @@ fn emptied(
     out
 }
 
+/// Routers that only survive as comments in a login channel with nothing switched on.
+pub fn parked_alone(text: &Text) -> Result<Vec<Warning>, String> {
+    let root = text.parse()?;
+    let markers = config::markers(text);
+    let mut out: Vec<Warning> = Vec::new();
+    for list in config::lists(&root) {
+        let ListRef::Oauth { channel } = &list else {
+            continue;
+        };
+        let entries = config::entries(text, &root, &list);
+        if entries.iter().any(|e| e.enabled) {
+            continue;
+        }
+        let kept = markers
+            .iter()
+            .filter(|(_, at)| config::holder(text, &root, *at).as_ref() == Some(&list));
+        let names = entries.iter().map(|e| &e.alias);
+        for name in names.chain(kept.map(|(name, _)| name)) {
+            if !out
+                .iter()
+                .any(|w| w.router == *name && w.member == *channel)
+            {
+                out.push(Warning {
+                    code: "go-drops",
+                    router: name.clone(),
+                    member: channel.clone(),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<View, String> {
     let root = text.parse()?;
     let groups = provider_groups(&root, origin);

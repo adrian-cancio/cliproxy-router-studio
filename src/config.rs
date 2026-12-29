@@ -187,11 +187,22 @@ pub fn markers(text: &Text) -> Vec<(String, usize)> {
         .collect()
 }
 
-/// The list whose lines include line `at`.
+/// The list a comment on line `at` belongs to: the one holding the last line of YAML above
+/// it. Indentation says nothing, since the Go host pulls comments out to the list's key.
 pub fn holder(text: &Text, root: &Node, at: usize) -> Option<ListRef> {
+    let code = (0..at).rev().find(|&i| {
+        let line = text.lines[i].trim_start();
+        !line.is_empty() && !line.starts_with('#')
+    })?;
     lists(root).into_iter().find(|list| {
-        slot(root, list)
-            .is_some_and(|(key, value)| at > key.line && at < list_end(text, key, value))
+        slot(root, list).is_some_and(|(key, value)| {
+            let last = if value.is_null() {
+                key.line
+            } else {
+                value.end_line.max(key.line)
+            };
+            (key.line..=last).contains(&code)
+        })
     })
 }
 

@@ -81,6 +81,11 @@ pub fn preview(req: &Request) -> Result<Response, String> {
             view = model::analyze(&after, &inventory, &req.origin)?;
         }
     }
+    // The Go host deletes a login channel with nothing switched on, comments and all,
+    // whenever it saves its own config.
+    if !req.host_version.is_empty() && !req.host_version.starts_with("cliproxy-rs") {
+        view.warnings.extend(model::parked_alone(&after)?);
+    }
     Ok(Response {
         view,
         diff: diff::diff(&before.lines, &after.lines),

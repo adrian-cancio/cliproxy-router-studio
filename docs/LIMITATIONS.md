@@ -23,7 +23,7 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 
 ## Empty routers and replacing
 
-- **Native config has no empty router.** Removing the last member keeps the name in a comment, `# router-studio empty router: NAME`. A request for it is refused and a router that lists it skips it (observed: HTTP 400 directly, the other member through a parent). Deleting the comment forgets the router. That the Go host keeps the comment usable after moving it is untested.
+- **Native config has no empty router.** Removing the last member keeps the name in a comment, `# router-studio empty router: NAME`. A request for it is refused and a router that lists it skips it (observed: HTTP 400 directly, the other member through a parent). Deleting the comment forgets the router. The Go host moves the comment out to its list's key; the editor still reads it there (observed, 8.1.40).
 - Replacing a model within one list changes only its `name`, so other fields of the entry stay. Moving to another list writes a new entry and does not carry them over.
 
 ## Behaviour worth knowing
@@ -68,6 +68,8 @@ Saving uses `PUT /v8/management/config.yaml` with `If-Match`, so a config change
 
 **cliproxy-rs 0.4.8** stores the upload as sent. It also appends the file's trailing comments to every upload (`cpa-server/src/management.rs:1191`); Router Studio leaves them out of the request so they are not duplicated. A change that would touch them is refused.
 
-**The Go CLIProxyAPI (8.0.35)** rewrites the whole file on every save, also from its own editor: it re-indents, expands inline entries and moves comments to the start of the line. Router Studio reads commented members either way. In one hand-made case it moved a comment block between the lines of the following entry; if the stored file differs from the preview, the page says so and offers undo.
+**The Go CLIProxyAPI** rewrites the whole file on every save, also from its own editor: it re-indents, expands inline entries and moves comments. With 8.1.40, the whole browser, fixture and random-edit suites passed: commented members and routers were read back, and undo restored them. With 8.0.35, in one hand-made case it moved a comment block between the lines of the following entry. If the stored file differs from the preview, the page says so and offers undo.
+
+**The Go CLIProxyAPI deletes a login channel with nothing switched on** (observed, 8.1.40). The next time it saves its own config, for any reason (its control panel, a plugin toggle, a store install), a `model-alias` channel whose entries are all switched off, or that only holds an empty router's comment, is removed with its comments. Saving from Router Studio keeps them, and so does restarting the proxy. The editor warns when a config is in that state. Keep one entry of that channel switched on, or expect to create the router again. Routing groups are not affected (observed), nor is cliproxy-rs.
 
 The stale-write check protects against changes made before the upload starts. It relies on the proxy's `If-Match` for anything in between.

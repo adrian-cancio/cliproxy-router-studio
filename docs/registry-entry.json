@@ -1,0 +1,10 @@
+{
+  "id": "router-studio",
+  "name": "Router Studio",
+  "description": "Visual editor for CLIProxy's native routers: a graph of routers, models and logins, with reviewable, undoable edits. Management-only; it never sees a model request.",
+  "author": "Adrián Cancio",
+  "repository": "https://github.com/adrian-cancio/cliproxy-router-studio",
+  "homepage": "https://github.com/adrian-cancio/cliproxy-router-studio",
+  "license": "MIT",
+  "tags": ["Management", "Router"]
+}

@@ -124,7 +124,7 @@ fn registration() -> Value {
             "Name": "Router Studio",
             "Version": env!("CARGO_PKG_VERSION"),
             "Author": "Adrián Cancio",
-            "GitHubRepository": "https://example.invalid/cliproxy-router-studio",
+            "GitHubRepository": env!("CARGO_PKG_REPOSITORY"),
             "Logo": "",
             "ConfigFields": [],
         },

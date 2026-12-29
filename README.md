@@ -1,72 +1,40 @@
 # Router Studio
 
-A visual router editor that lives inside CLIProxy. It draws your routers as a graph, warns about members that cannot work, and lets you edit them with a reviewable diff.
+**See and edit your [CLIProxy](https://github.com/router-for-me/CLIProxyAPI) routers as a graph.** Router Studio is a plugin that lives inside your proxy. It shows which routers call which models, through which login or provider, and lets you change that with a reviewable diff.
 
-It does **not** route anything. It declares only the plugin management capability, never sees a model request, and writes only your proxy's own config through the Management API. Remove it and every router keeps working.
+![The graph view: three top routers over three single-model routers](docs/images/graph.png)
 
-- Graph view (default): routers, nested routers, models and the login or provider that serves each model, with disabled, broken, loop and priority-tier states. A list view is in the second tab.
-- Every router has a number and a colour, used on its card and on the connections that leave it. No two connections share a start or an end point.
-- Create, rename, delete, enable and disable routers; add and remove members; create a router inside another in one step.
-- Staged changes, diff with secrets hidden, refusal if the config changed meanwhile, undo of the last apply.
-- Comments and unrelated settings are preserved (see the note on the Go host below).
-- English and Spanish, light and dark, usable on a phone. No external requests.
+It is an editor, not a router. It declares only the plugin management capability, never sees a model request, and writes only your proxy's own config through the Management API. Remove it and every router keeps working.
 
-## Managing routers
-
-The panel on the left lists your routers, each with what is inside it. The `⋯` button on a row or on a card has every action:
-
-| Action | What it does |
-| --- | --- |
-| Add member… | A model or a router, searched by name. |
-| New nested router inside… | Name it, pick its first member; both changes are staged together. |
-| Add an existing router inside… | Routers that would close a loop, or are already inside, cannot be chosen. |
-| Put this router inside another… | The same from the other end; a loop needs a confirmation. |
-| Rename, Disable, Delete, Remove from parent | As named. |
-
-Models listed directly by a router have their own row under it, with Disable, Enable, Replace and Remove.
-
-**Replace…** puts another model in a member's place as one change, switched on or off as it was. It is the way to change the model of a login alias, which holds one per login. Removing a router's last member leaves the router empty, ready to take members again; a name that routers list but nothing defines can be given members too.
-
-A dialog's button stays off until nothing is missing, and it says what still is. A router that holds other routers is stored in a routing group (a provider group that calls this proxy); if there is none yet, the dialog explains it and stages its creation with your change. A group's priority and Disable are under Advanced on its card, with the routers disabling it would stop.
-
-`+ New router` is at the top left of the graph, and in the list view.
-
-## Using the graph
-
-- **Layout:** *By router* (default) gives each top router its own lane, with shared routers and models repeated and marked `⧉ shared`. *Combined* draws each once. The choice is remembered.
-- **Who connects what:** follow the colour, or read the number where several connections arrive at one card. `Used by` shows the routers that list a shared card; an outlined number means it lists it switched off. Hovering or focusing a card or connection lights its whole path.
-- **Switched off:** what you turned off, and everything reached only through it, is grey, dashed and says `off`.
-- **Not in use:** what can only be reached through a link that cannot answer is faded and dashed. By router judges each lane on its own; Combined marks only what no enabled router gets to.
-- **State** is the line style and a symbol, never only colour: dotted `off`, `✕` cannot answer, `!` provider off, moving dashes `loop`, long dashes `backup`.
-- **Add a member:** drag a model or router onto a router (on touch, by its handle), or use `+` or the `⋯` menu, which work from the keyboard.
-- **Change or remove:** select a router, a connection, a model or a provider; the actions are in the details panel.
-- **Move around:** drag the background, scroll to zoom, `Fit` to see everything. With the canvas focused: arrows pan, `+`/`-` zoom, `0` fits. Arrows move between focused cards. `Ctrl+Z` takes back the last staged step.
-- Edits are staged. Nothing is written until you review the diff and confirm it.
-
-Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for what native routing can and cannot do.
-
-## Compatibility
-
-Plugin ABI v1, plugin id `router-studio`. 0.3.2 is tested on Linux x86-64 with cliproxy-rs 0.4.8 and headless Chrome. CLIProxyAPI (Go) 8.0.35 was tested with 0.1.0 only. Other platforms and browsers are untested.
-
-## Build
-
-Needs a recent stable Rust (1.88 or newer). The page is plain HTML, CSS and JavaScript embedded in the library, with no build step.
-
-```sh
-cargo build --release
-```
+- **At a glance:** what each router contains, who shares what, what is switched off (grey), what cannot answer (red) and why.
+- **Edit in place:** create, nest, rename, replace, switch off and delete, from the graph or from a list.
+- **Safe to try:** changes are staged, shown as a diff with secrets hidden, refused if the config changed meanwhile, and the last apply can be undone.
+- **Your file stays yours:** comments and unrelated settings are preserved (see the notes on the [Go host](docs/LIMITATIONS.md#saving)).
+- English and Spanish, light and dark, usable on a phone, no external requests.
 
 ## Install
 
-1. Create the plugins folder and copy the library under the plugin's name:
+You need a CLIProxy with a management key set and plugins enabled.
+
+### From the plugin store
+
+Once Router Studio is listed in the [official store](https://github.com/router-for-me/CLIProxyAPI-Plugins-Store), install it from your management panel's plugin store, or with:
+
+```sh
+curl -X POST -H "Authorization: Bearer $KEY" \
+  http://<proxy>/v0/management/plugin-store/router-studio/install
+```
+
+### By hand
+
+1. From the latest release, download `router-studio_<version>_<os>_<arch>.zip` and `checksums.txt`, check them, and unzip the library into your plugins folder:
 
    ```sh
-   mkdir -p /path/to/plugins
-   cp target/release/librouter_studio.so /path/to/plugins/router-studio.so
+   sha256sum -c --ignore-missing checksums.txt
+   unzip router-studio_*_linux_amd64.zip 'router-studio.*' -d /path/to/plugins
    ```
 
-2. Add to your proxy config (a management key must already be set):
+2. Add this to your config and restart the proxy:
 
    ```yaml
    plugins:
@@ -77,64 +45,173 @@ cargo build --release
          enabled: true
    ```
 
-3. Restart the proxy, then open `http://<proxy>/v0/resource/plugins/router-studio/ui` and enter your management key. `GET /v0/management/plugins` should list the plugin as registered.
+Then open `http://<proxy>/v0/resource/plugins/router-studio/ui` and enter your management key. The page itself is public and holds no data; everything it reads needs the key. Use HTTPS or a private network if you open it remotely. The key stays in memory unless you ask to keep it in the tab.
 
-The page itself is public and contains no data; everything it reads needs the management key. Use HTTPS or a private network if you open it remotely. The key stays in memory unless you ask to keep it in the tab (`sessionStorage`).
+## Start from an empty config
 
-## Upgrade
+Log in to your providers as you normally would, and keep at least one client API key in the config.
 
-On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0, v0.2.0 to v0.3.0, v0.3.0 to v0.3.1 and v0.3.1 to v0.3.2, with fake data). Plugins are picked up by file name, and the highest version wins, also over an unversioned `router-studio.so`.
+1. **+ New router.** Give it a name, such as `team-claude`, and pick a model. A router over one login model is a *login alias*: your clients ask for `team-claude`, and you change the model behind it in one place.
+2. **Make one per provider** the same way.
+3. **Combine them.** Create another router and pick a router as its first member. A router that holds routers lives in a *routing group*, a provider entry that calls your own proxy. If you have none, the dialog explains it and adds it with your change.
+4. **Review and apply.** Nothing is written until you confirm the diff.
 
-1. Copy the new library next to the old one as `router-studio-v0.3.2.so`. Do not overwrite a loaded file. Nothing changes yet.
-2. Switch the plugin off and on again; the config ends up byte for byte as before. Models keep being routed, only the editor is briefly unavailable.
+| Creating the first router | Reviewing a change |
+| --- | --- |
+| ![New router dialog](docs/images/first-router.png) | ![Diff of the config before saving](docs/images/review.png) |
 
-   ```sh
-   for on in false true; do
-     curl -X PATCH -H "Authorization: Bearer $KEY" -d "{\"enabled\":$on}" \
-       http://<proxy>/v0/management/plugins/router-studio/config
-   done
-   ```
+## What you can build
 
-3. `GET /v0/management/plugins` should report version `0.3.2`; reload the page.
+The screenshot at the top is this config. Every line of it is native CLIProxy; Router Studio only draws and edits it.
 
-Any other real change to the config also triggers the switch (`touch` does not). To roll back, delete the new file and repeat step 2. Setting `store-version` to the old version is not enough while the newer file is there. This was not tested on the Go CLIProxyAPI.
+```yaml
+oauth:
+  model-alias:
+    claude:
+      - name: claude-sonnet-5
+        alias: team-claude
+        fork: true
+        force-mapping: true
+    codex:
+      - name: gpt-6-luna
+        alias: team-codex
+        fork: true
+        force-mapping: true
+    xai:
+      - name: grok-4.7
+        alias: team-grok
+        fork: true
+        force-mapping: true
 
-## Uninstall
-
-Delete `router-studio*.so`, remove `plugins.configs.router-studio` from the config, and restart. Routers are ordinary config entries and stay. Members you disabled stay as comments.
-
-## Try it with fake data
-
-Needs Node 22 or newer and a `cliproxy` binary. Everything is local: fake providers, a fake login and dummy keys.
-
-```sh
-cargo build --release
-CLIPROXY_BIN=/path/to/cliproxy RS_PORT=18480 node e2e/demo.mjs
+api-keys:
+  openai-compatibility:
+    - name: routers
+      base-url: http://127.0.0.1:8317/v1 # your proxy itself
+      keys:
+        - api-key: YOUR_CLIENT_KEY # one of your client keys
+      models:
+        - name: team-claude
+          alias: daily
+        - name: team-codex
+          alias: daily
+        # - name: team-grok
+        #   alias: daily
+        - name: team-claude
+          alias: everything
+        - name: team-codex
+          alias: everything
+        - name: team-grok
+          alias: everything
+        - name: qwen3-coder
+          alias: everything
+        - name: team-claude
+          alias: resilient
+    - name: routers-backup
+      priority: -1 # used only when "routers" cannot answer
+      base-url: http://127.0.0.1:8317/v1
+      keys:
+        - api-key: YOUR_CLIENT_KEY
+      models:
+        - name: team-codex
+          alias: resilient
+    - name: local # whatever else offers a model
+      base-url: http://127.0.0.1:11434/v1
+      keys:
+        - api-key: unused
+      models:
+        - name: qwen3-coder
+          alias: qwen3-coder
 ```
 
-It prints the address and key, uses `RS_PORT` and `RS_PORT + 1`, keeps its files in `target/demo` (or `RS_DEMO_DIR`) and stops with Ctrl-C.
+| Router | What a request for it does |
+| --- | --- |
+| `team-claude`, `team-codex`, `team-grok` | Goes to that one login model. |
+| `daily` | Takes turns between `team-claude` and `team-codex`. `team-grok` is switched off: kept, commented out, one click to bring back. |
+| `everything` | Takes turns between the three and a model used directly. |
+| `resilient` | Uses `team-claude`, and `team-codex` only when `team-claude` cannot answer. |
 
-## Develop
+## Know the limits
+
+Router Studio can only do what the proxy does.
+
+- **Members take turns.** There are no per-member weights and no order inside a router.
+- **The only ordered fallback** is between provider groups with different `priority`, as in `resilient`.
+- **A login alias holds one model per login.** Use **Replace…** to change it.
+- **Nested routers are real requests** from the proxy to itself, and the proxy does not stop loops. Router Studio warns before you create one.
+- **On the Go CLIProxyAPI,** saving rewrites the whole file, and the proxy deletes a login channel in which everything is switched off the next time it saves its own config. Router Studio warns when that applies.
+
+Details, with evidence: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## Using it
+
+The `⋯` button on a router, in the side panel or on its card, has every action. A dialog's button stays off until nothing is missing, and it says what still is.
+
+- **Layout:** *By router* (default) gives each top router its own lane, repeating what is shared. *Combined* draws each thing once.
+- **Who connects what:** follow the colour, or the router's number where several lines meet. Hover to light a whole path.
+- **State** is never only colour: `off` is grey and dashed, `✕` cannot answer, `!` provider off, long dashes `backup`, moving dashes `loop`.
+- **Add a member:** drag a model or router onto a router (on touch, by its handle), or use `+` or `⋯`.
+- **Change or remove:** select a router, connection, model or provider; actions are in the details panel. Removing the last member leaves an empty router that accepts members again.
+- **Move around:** drag, scroll to zoom, `Fit`. With the canvas focused, arrows pan, `+`/`-` zoom, `0` fits. `Ctrl+Z` takes back the last staged step.
+
+## Compatibility
+
+Plugin ABI v1, plugin id `router-studio`.
+
+| Build | Checked |
+| --- | --- |
+| Linux x86-64 (glibc) | Full browser and save tests on CLIProxyAPI (Go) 8.1.40 and cliproxy-rs 0.4.8. |
+| Windows x86-64 | Loaded and answered in the official 8.1.40 Windows binary **under Wine**. Not run on Windows. |
+| Linux arm64 (glibc) | Loaded and answered under **CPU emulation** (a plugin ABI check, not inside a proxy). |
+| macOS x86-64, arm64 | **Never run.** Cross-built, with the format, exported entry point and signature checked. |
+
+The musl and `no-plugin` builds of the proxy cannot load plugins. Only headless Chrome has been used to test the page.
+
+## Upgrade and uninstall
+
+Installing a newer version from the store over a loaded one needed no restart on Linux, on either proxy. By hand, on cliproxy-rs, copy the new library next to the old one as `router-studio-v<version>.so`, then switch the plugin off and on:
 
 ```sh
+for on in false true; do
+  curl -X PATCH -H "Authorization: Bearer $KEY" -d "{\"enabled\":$on}" \
+    http://<proxy>/v0/management/plugins/router-studio/config
+done
+```
+
+Do not overwrite a loaded file. Otherwise, restart the proxy.
+
+To uninstall, delete the `router-studio*` libraries from the plugins folder (the store uses `plugins/<os>/<arch>/`), remove `plugins.configs.router-studio`, and restart. Your routers stay: they are ordinary config entries, and members you switched off stay as comments.
+
+## Build and develop
+
+Needs Rust 1.88 or newer. The page is plain HTML, CSS and JavaScript embedded in the library, with no build step.
+
+```sh
+cargo build --release          # target/release/librouter_studio.so
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo build --release
-node e2e/run.mjs        # list, graph, layout and first-run checks in headless Chrome (several minutes)
-node e2e/fixtures.mjs   # comment preservation through the host's management API
-node e2e/stress.mjs     # random edits, each compared with its preview
+node e2e/run.mjs               # browser checks (Node 22+, Chrome; several minutes)
+node e2e/fixtures.mjs          # comments survive saving through the proxy
+node e2e/stress.mjs            # random edits, each compared with its preview
+```
+
+To try it with fake providers, logins and keys, nothing leaving your machine:
+
+```sh
+CLIPROXY_BIN=/path/to/cliproxy RS_PORT=18480 node e2e/demo.mjs
 ```
 
 The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_SHOTS`.
 
+`scripts/release.sh` cross-builds every platform into `dist/` with its `checksums.txt`; it needs [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) and zig (`pip install cargo-zigbuild ziglang`). The `platforms` workflow, run by hand, builds them and loads each on its own operating system.
+
 | Path | Contents |
 | --- | --- |
-| `src/plugin.rs` | C ABI and the plugin's one page and one route |
+| `src/plugin.rs` | C ABI, the plugin's one page and one route |
 | `src/yaml.rs`, `src/config.rs`, `src/edit.rs` | Comment-preserving line edits |
-| `src/model.rs` | Router tree and warnings |
-| `src/diff.rs` | Diff with secrets hidden |
-| `ui/app.js` | Loading, staging, saving and the list view |
-| `ui/graph.js` | The graph view and the routers panel |
-| `ui/layout.js` | Where cards go and how connections run |
-| `ui/manage.js` | Router actions menu and nested-router dialogs |
+| `src/model.rs`, `src/diff.rs` | Router tree and warnings; diff with secrets hidden |
+| `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `app.js` |
+
+## License
+
+[MIT](LICENSE) © Adrián Cancio. Release archives include the licenses of the Rust crates used.
