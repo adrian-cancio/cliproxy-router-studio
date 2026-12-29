@@ -297,6 +297,9 @@ export async function graphChecks({ page, check, shots }) {
     await page.drag(item('router-codex'), node('router-main'));
     await page.idle();
     await page.drag(main('router-main'), node('router-claude'));
+    await dialogOpen();
+    const asked = await text('#loop-warning');
+    await page.tap('#confirm');
     await page.until('document.querySelector(".world path.edge.loop")', 'loop edges');
     await page.idle();
     const loopNodes = [await classes(node('router-main')), await classes(node('router-claude'))];
@@ -315,6 +318,7 @@ export async function graphChecks({ page, check, shots }) {
     check('graph: a loop is drawn and warned about; Ctrl+Z takes back one step', () => {
       for (const c of loopNodes) assert.match(c, /state-loop/);
       assert.match(warned, /loop/);
+      assert.match(asked, /leads back to router-claude/);
       assert.match(after, /^1 /);
       assert.ok(loopGone);
       assert.equal(read(), good);
@@ -326,7 +330,7 @@ export async function graphChecks({ page, check, shots }) {
     const start0 = await view();
     await page.wheel('#canvas', -300);
     const zoomed = await view();
-    const corner = await page.run('(() => { const r = document.getElementById("canvas").getBoundingClientRect(); return [r.right - 30, r.bottom - 30]; })()');
+    const corner = await page.run('(() => { const r = document.getElementById("canvas").getBoundingClientRect(); return [r.right - 30, r.bottom - 110]; })()');
     await page.drag(corner, [corner[0] - 120, corner[1] - 80]);
     const panned = await view();
     await page.run('document.getElementById("canvas").focus()');

@@ -4,7 +4,7 @@ const T = {
     lang: 'Español', theme: 'Light / dark', reload: 'Reload', logout: 'Forget key',
     key: 'Management key', remember: 'Keep it in this tab (sessionStorage)', connect: 'Connect',
     keyHint: 'The key is only sent to this proxy. It is never stored on disk.',
-    routers: 'Routers', noRouters: 'No routers yet. Create one below.',
+    routers: 'Routers', noRouters: 'No routers yet. Create one with “New router”.',
     groups: 'Provider groups (OpenAI-compatible)', noGroups: 'No groups yet.',
     routing: 'Proxy routing settings (read-only here)',
     routingHint: 'Members of one router rotate in turn, whatever the strategy. The strategy picks between credentials, not between members. There is no per-member weight and no ordered fallback inside a router.',
@@ -31,7 +31,7 @@ const T = {
     renameHint: 'Clients that ask for the old name stop working. Routers that use it are updated.',
     st: { ok: 'ready', router: 'router', upstream: 'upstream model', unavailable: 'no provider offers it', 'provider-disabled': 'provider disabled', disabled: 'disabled', ignored: 'ignored by the proxy', 'cannot-answer': 'cannot answer' },
     why: { 'router-off': 'that router is switched off', 'provider-off': 'its accounts or providers are disabled', 'no-provider': 'no provider offers its models', loop: 'it only loops back to itself', mixed: 'its members are unavailable for different reasons' },
-    routerOff: 'disabled', cycleBadge: 'cycle', usable: n => `${n} usable`,
+    routerOff: 'disabled', cycleBadge: 'cycle', usable: (n, of) => `${n} of ${of} usable`,
     w: {
       cycle: r => `${r}: calls itself through other routers (loop). One request can flood the proxy with calls to itself.`,
       'router-disabled': r => `${r}: disabled.`,
@@ -50,7 +50,7 @@ const T = {
     lang: 'English', theme: 'Claro / oscuro', reload: 'Recargar', logout: 'Olvidar clave',
     key: 'Clave de gestión', remember: 'Recordarla en esta pestaña (sessionStorage)', connect: 'Conectar',
     keyHint: 'La clave solo se envía a este proxy. Nunca se guarda en disco.',
-    routers: 'Routers', noRouters: 'Aún no hay routers. Crea uno abajo.',
+    routers: 'Routers', noRouters: 'Aún no hay routers. Crea uno con «Nuevo router».',
     groups: 'Grupos de proveedor (compatibles con OpenAI)', noGroups: 'Aún no hay grupos.',
     routing: 'Ajustes de enrutado del proxy (aquí solo lectura)',
     routingHint: 'Los miembros de un router rotan por turnos, sea cual sea la estrategia. La estrategia elige entre credenciales, no entre miembros. No existe peso por miembro ni orden de reserva dentro de un router.',
@@ -77,7 +77,7 @@ const T = {
     renameHint: 'Los clientes que pidan el nombre antiguo dejarán de funcionar. Los routers que lo usan se actualizan.',
     st: { ok: 'listo', router: 'router', upstream: 'modelo externo', unavailable: 'ningún proveedor lo ofrece', 'provider-disabled': 'proveedor desactivado', disabled: 'desactivado', ignored: 'el proxy lo ignora', 'cannot-answer': 'no puede responder' },
     why: { 'router-off': 'ese router está desactivado', 'provider-off': 'sus cuentas o proveedores están desactivados', 'no-provider': 'ningún proveedor ofrece sus modelos', loop: 'solo vuelve a sí mismo en bucle', mixed: 'sus miembros no están disponibles por motivos distintos' },
-    routerOff: 'desactivado', cycleBadge: 'ciclo', usable: n => (n === 1 ? '1 utilizable' : `${n} utilizables`),
+    routerOff: 'desactivado', cycleBadge: 'ciclo', usable: (n, of) => `${n} de ${of} ${n === 1 ? 'utilizable' : 'utilizables'}`,
     w: {
       cycle: r => `${r}: se llama a sí mismo a través de otros routers (bucle). Una sola petición puede inundar el proxy de llamadas a sí mismo.`,
       'router-disabled': r => `${r}: desactivado.`,
@@ -244,15 +244,20 @@ async function run(task) {
   render();
 }
 
-/** Stage one change; it is dropped again if it cannot be made. */
-function stage(op, note) {
+/** Operations staged together with the one before them: one step to take back. */
+const joined = new WeakSet();
+
+/** Stage a change (one or several operations); dropped again if it cannot be made. */
+function stage(change, note) {
   return run(async () => {
     say(null);
-    ops.push(op);
+    const added = [change].flat();
+    added.slice(1).forEach(op => joined.add(op));
+    ops.push(...added);
     try {
       preview = await askPreview();
     } catch (e) {
-      ops.pop();
+      ops.length -= added.length;
       throw e;
     }
     if (note) say(note);
@@ -262,7 +267,7 @@ function stage(op, note) {
 function stepBack() {
   return run(async () => {
     say(null);
-    ops.pop();
+    while (joined.has(ops.pop()));
     preview = await askPreview();
   });
 }
@@ -463,10 +468,12 @@ function routerNode(router, path, byName, nested = false) {
   details.addEventListener('toggle', () => details.open ? open.add(id) : open.delete(id));
   details.append(h('summary', {},
     nested ? h('span', { class: 'muted' }, t('members')) : h('span', { class: 'name' }, router.name),
-    badge(!router.enabled ? 'router-disabled' : router.usable ? 'router' : 'no-usable', router.enabled && !router.usable ? t('cannot') : T[lang].usable(router.usable)),
+    badge(!router.enabled ? 'router-disabled' : router.usable ? 'router' : 'no-usable', router.enabled && !router.usable ? t('cannot') : T[lang].usable(router.usable, router.members.length)),
     !router.enabled && badge('router-disabled', t('routerOff')),
     router.in_cycle && badge('cycle', t('cycleBadge'))));
   details.append(h('div', { class: 'row' },
+    h('button', { class: 'small act-nested', onclick: () => newNested(router.name) }, t('nestedShort')),
+    h('button', { class: 'small act-existing', onclick: () => addExisting(router.name) }, t('existingShort')),
     h('button', { class: 'small act-toggle', onclick: () => stage({ op: 'set_router', router: router.name, enabled: !router.enabled }) }, router.enabled ? t('disable') : t('enable')),
     h('button', { class: 'small act-rename', onclick: () => renameRouter(router.name) }, t('rename')),
     h('button', { class: 'small danger act-delete', onclick: () => deleteRouter(router.name) }, t('del'))));
@@ -589,7 +596,8 @@ function renderList() {
     h('div', { class: 'card', id: 'warnings' }, view.warnings.length
       ? warningList(view.warnings)
       : h('span', { class: 'muted' }, t('noWarnings'))),
-    h('h2', {}, t('routers')),
+    h('div', { class: 'row heading' }, h('h2', {}, t('routers')), h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'primary', id: 'list-new', onclick: () => pickMember(null) }, `+ ${t('newRouter')}`)),
     h('div', { id: 'routers' }, view.routers.length
       ? roots(view.routers, byName).map(r => h('div', { class: `card${r.enabled && !r.usable ? ' dead' : ''}` }, routerNode(r, [], byName)))
       : h('p', { class: 'muted' }, t('noRouters'))),

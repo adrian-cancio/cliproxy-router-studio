@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launch } from './browser.mjs';
 import { graphChecks } from './graph.mjs';
+import { layoutChecks } from './layout.mjs';
 import { BASE, CLIENT_KEY, CONFIG, DIR, MGMT_KEY, sleep, start } from './harness.mjs';
 
 const shots = path.resolve(process.env.RS_SHOTS || path.join(DIR, '..', 'screenshots'));
@@ -28,7 +29,7 @@ try {
   });
 
   const assets = [];
-  for (const name of ['ui', 'app.js', 'graph.js', 'style.css']) assets.push(await (await fetch(`${BASE}/v0/resource/plugins/router-studio/${name}`)).text());
+  for (const name of ['ui', 'app.js', 'layout.js', 'manage.js', 'graph.js', 'style.css']) assets.push(await (await fetch(`${BASE}/v0/resource/plugins/router-studio/${name}`)).text());
   const noKey = await fetch(`${BASE}/v0/management/router-studio/preview`, { method: 'POST', body: '{}' });
   check('public assets hold no config data and preview needs the key', () => {
     for (const secret of [MGMT_KEY, CLIENT_KEY, 'demo-upstream-key', 'router-main', 'fake-anthropic']) {
@@ -290,6 +291,7 @@ try {
   const soFar = page.errors.length;
   const asked = page.requests.length;
   await graphChecks({ page, check, shots });
+  await layoutChecks({ page, check, shots });
   check('graph: no script errors, CSP violations or outside requests', () => {
     assert.deepEqual(page.errors.slice(soFar).filter((e) => !/favicon/.test(e)), []);
     assert.deepEqual(page.requests.slice(asked).filter((u) => !u.startsWith(BASE) && !u.startsWith('about:') && !u.startsWith('data:')), []);

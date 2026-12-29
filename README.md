@@ -5,23 +5,41 @@ A visual router editor that lives inside CLIProxy. It draws your routers as a gr
 It does **not** route anything. It declares only the plugin management capability, never sees a model request, and writes only your proxy's own config through the Management API. Remove it and every router keeps working.
 
 - Graph view (default): routers, nested routers, models and the login or provider that serves each model, with disabled, broken, loop and priority-tier states. A list view is in the second tab.
-- Create, rename, delete, enable and disable routers; add and remove members.
+- Every router has a number and a colour, used on its card and on the connections that leave it. No two connections share a start or an end point.
+- Create, rename, delete, enable and disable routers; add and remove members; create a router inside another in one step.
 - Staged changes, diff with secrets hidden, refusal if the config changed meanwhile, undo of the last apply.
 - Comments and unrelated settings are preserved (see the note on the Go host below).
 - English and Spanish, light and dark, usable on a phone. No external requests.
 
+## Managing routers
+
+The panel on the left lists your routers, each with what is inside it. The `⋯` button on a row or on a card has every action:
+
+| Action | What it does |
+| --- | --- |
+| Add member… | A model or a router, searched by name. |
+| New nested router inside… | Name it, pick its first member; both changes are staged together. |
+| Add an existing router inside… | Routers that would close a loop, or are already inside, cannot be chosen. |
+| Put this router inside another… | The same from the other end; a loop needs a confirmation. |
+| Rename, Disable, Delete, Remove from parent | As named. |
+
+`+ New router` is at the top of the panel, on the graph and in the list view.
+
 ## Using the graph
 
-- **Add a member:** drag a model or router from the left onto a router (on touch, by its handle), or use the `+` on a router or next to a name, both of which work from the keyboard.
+- **Layout:** *By router* (default) gives each top router its own lane, with shared routers and models repeated and marked `⧉ shared`. *Combined* draws each once. The choice is remembered.
+- **Who connects what:** follow the colour, or read the number where several connections arrive at one card. `Used by` shows the routers that list a shared card; an outlined number means it lists it switched off. Hovering or focusing a card or connection lights its whole path.
+- **State** is the line style and a symbol, never only colour: dotted `off`, `✕` cannot answer, `!` provider off, moving dashes `loop`, long dashes `backup`.
+- **Add a member:** drag a model or router onto a router (on touch, by its handle), or use `+` or the `⋯` menu, which work from the keyboard.
 - **Change or remove:** select a router, a connection, a model or a provider; the actions are in the details panel.
-- **Move around:** drag the background, scroll to zoom, `Fit` to see everything. With the canvas focused: arrows pan, `+`/`-` zoom, `0` fits. Arrows move between focused nodes. `Ctrl+Z` takes back the last staged step.
+- **Move around:** drag the background, scroll to zoom, `Fit` to see everything. With the canvas focused: arrows pan, `+`/`-` zoom, `0` fits. Arrows move between focused cards. `Ctrl+Z` takes back the last staged step.
 - Edits are staged. Nothing is written until you review the diff and confirm it.
 
 Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for what native routing can and cannot do.
 
 ## Compatibility
 
-Plugin ABI v1, plugin id `router-studio`. 0.2.0 is tested on Linux x86-64 with cliproxy-rs 0.4.8 and headless Chrome. CLIProxyAPI (Go) 8.0.35 was tested with 0.1.0 only. Other platforms and browsers are untested.
+Plugin ABI v1, plugin id `router-studio`. 0.3.0 is tested on Linux x86-64 with cliproxy-rs 0.4.8 and headless Chrome. CLIProxyAPI (Go) 8.0.35 was tested with 0.1.0 only. Other platforms and browsers are untested.
 
 ## Build
 
@@ -57,9 +75,9 @@ The page itself is public and contains no data; everything it reads needs the ma
 
 ## Upgrade
 
-On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0, with fake data). Plugins are picked up by file name, and the highest version wins, also over an unversioned `router-studio.so`.
+On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0 and v0.2.0 to v0.3.0, with fake data). Plugins are picked up by file name, and the highest version wins, also over an unversioned `router-studio.so`.
 
-1. Copy the new library next to the old one as `router-studio-v0.2.0.so`. Do not overwrite a loaded file. Nothing changes yet.
+1. Copy the new library next to the old one as `router-studio-v0.3.0.so`. Do not overwrite a loaded file. Nothing changes yet.
 2. Switch the plugin off and on again; the config ends up byte for byte as before. Models keep being routed, only the editor is briefly unavailable.
 
    ```sh
@@ -69,7 +87,7 @@ On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0, with 
    done
    ```
 
-3. `GET /v0/management/plugins` should report version `0.2.0`; reload the page.
+3. `GET /v0/management/plugins` should report version `0.3.0`; reload the page.
 
 Any other real change to the config also triggers the switch (`touch` does not). To roll back, delete the new file and repeat step 2. Setting `store-version` to the old version is not enough while the newer file is there. This was not tested on the Go CLIProxyAPI.
 
@@ -95,7 +113,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo build --release
-node e2e/run.mjs        # list and graph in headless Chrome against a throwaway proxy
+node e2e/run.mjs        # list, graph and layout checks in headless Chrome (several minutes)
 node e2e/fixtures.mjs   # comment preservation through the host's management API
 node e2e/stress.mjs     # random edits, each compared with its preview
 ```
@@ -109,4 +127,6 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 | `src/model.rs` | Router tree and warnings |
 | `src/diff.rs` | Diff with secrets hidden |
 | `ui/app.js` | Loading, staging, saving and the list view |
-| `ui/graph.js` | The graph view |
+| `ui/graph.js` | The graph view and the routers panel |
+| `ui/layout.js` | Where cards go and how connections run |
+| `ui/manage.js` | Router actions menu and nested-router dialogs |

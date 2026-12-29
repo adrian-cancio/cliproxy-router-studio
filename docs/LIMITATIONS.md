@@ -42,8 +42,10 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 
 - A connection is one config entry. There is no order or weight to drag: members of one router rotate. "Backup" marks only what `priority` between provider groups does.
 - The graph does not tell whether a provider is cooling down or out of quota right now; "cannot answer" means the config and the login list leave nothing to call.
-- Positions are computed, not saved: nodes cannot be moved by hand.
-- Loops and very large configs get crowded; use the search, or "Only this". Tested with about 45 routers, not hundreds.
+- Positions are computed, not saved: cards cannot be moved by hand.
+- There are six colours. With more routers they repeat; the number on the card and where connections arrive tells them apart.
+- Connections may cross, but never share a start, an end or a stretch of line. With dozens of routers, long ones are hard to follow by eye: hover, "Only this" or the search help. Tested with about 40 routers, not hundreds.
+- "By router" repeats shared routers and models in every lane, so it grows with the sharing. Above about 250 cards the combined layout is the default.
 - Connections are clicked, not focused. From the keyboard, the same actions are in the details of the router that holds the member. Screen readers have not been tested.
 - On a phone, models and routers fit side by side; who serves each model is written under its name, and that column is off to the right.
 - A new channel for a login alias cannot be chosen until the proxy reports a login or an alias for it.

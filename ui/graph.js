@@ -3,7 +3,10 @@
    plugin computed and stages the same operations as the list view. */
 
 Object.assign(T.en, {
-  find: 'Search names', newShort: 'Router', palette: 'Add from', details: 'Details', close: 'Close',
+  find: 'Search names', newShort: 'Router', palette: 'Routers and models', yourRouters: 'Your routers', availableModels: 'Models you can add',
+  grouped: 'By router', combined: 'Combined', layoutLabel: 'Layout', shared: 'shared', topRouter: 'top router', nestedRouter: 'nested router',
+  insideOf: 'Inside', colourHint: 'Each router has a number and a colour; its connections use both.', lColour: 'colour and number: the router it comes from', sharedHint: 'Shared: the same router or model, shown once under each router that reaches it.',
+  nestedShort: '+ Nested', existingShort: '+ Existing', userList: n => `Used by ${n}`, details: 'Details', close: 'Close',
   models: 'Models', servedBy: 'Served by', fit: 'Fit', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
   isolate: 'Only this', isolateHint: 'Show only what is connected to the selection',
   canvas: 'Router graph. Arrows pan, plus and minus zoom, 0 fits. Tab reaches the nodes; arrows move between them.',
@@ -16,13 +19,16 @@ Object.assign(T.en, {
   kindRouter: 'router', kindModel: 'model', cannotShort: 'cannot answer', exists: n => `${n} already exists`, overview: 'Overview', problems: n => (n === 1 ? '1 problem' : `${n} problems`), nested: 'Nested routers',
   backup: 'backup', backupHint: 'Used only when every higher-priority group for this router cannot answer.',
   loop: 'loop', cannot: 'cannot answer', isNew: 'new', toDelete: 'to be removed', changed: 'changed',
-  legend: 'Legend', lReady: 'ready', lBackup: 'backup tier', lOff: 'disabled by you', lBroken: 'cannot answer', lWarn: 'provider off', lLoop: 'loop', lPending: 'pending change',
+  legend: 'Legend', lReady: 'ready', lBackup: 'backup tier', lOff: 'disabled by you', lBroken: 'cannot answer (✕)', lWarn: 'provider off (!)', lLoop: 'loop', lPending: 'pending change',
   stepBack: 'Undo step', graph: 'Graph', list: 'List', views: 'View',
   storedIn: 'Stored in', pool: 'Members rotate in turn; there is no order or weight inside a router.',
   emptyGraph: 'No routers yet. Create the first one.', nobody: 'nothing serves it',
 });
 Object.assign(T.es, {
-  find: 'Buscar nombres', newShort: 'Router', palette: 'Añadir desde', details: 'Detalles', close: 'Cerrar',
+  find: 'Buscar nombres', newShort: 'Router', palette: 'Routers y modelos', yourRouters: 'Tus routers', availableModels: 'Modelos que puedes añadir',
+  grouped: 'Por router', combined: 'Combinado', layoutLabel: 'Disposición', shared: 'compartido', topRouter: 'router principal', nestedRouter: 'router anidado',
+  insideOf: 'Dentro de', colourHint: 'Cada router tiene un número y un color; sus conexiones usan los dos.', lColour: 'color y número: el router del que sale', sharedHint: 'Compartido: el mismo router o modelo, repetido bajo cada router que llega a él.',
+  nestedShort: '+ Anidado', existingShort: '+ Existente', userList: n => `Lo usan ${n}`, details: 'Detalles', close: 'Cerrar',
   models: 'Modelos', servedBy: 'Lo sirve', fit: 'Ajustar', zoomIn: 'Acercar', zoomOut: 'Alejar',
   isolate: 'Solo esto', isolateHint: 'Mostrar solo lo conectado con la selección',
   canvas: 'Grafo de routers. Las flechas desplazan, más y menos hacen zoom, 0 ajusta. Tab llega a los nodos; las flechas pasan de uno a otro.',
@@ -32,10 +38,10 @@ Object.assign(T.es, {
   added: (m, r, w) => `Pendiente: añadir ${m} a ${r} (${w}). No se guarda nada hasta aplicar.`, makesLoop: ' Esto crea un bucle.', offTag: 'apagado', removing: 'se quita',
   usedBy: 'Lo usan', accounts: (n, off) => (off ? `${off} de ${n} ${n === 1 ? 'cuenta desactivada' : 'cuentas desactivadas'}` : `${n} ${n === 1 ? 'cuenta' : 'cuentas'}`), noAccounts: 'sin cuenta',
   apiKey: 'clave API', loginNode: 'cuenta', groupNode: 'proveedor', keyNode: 'clave API',
-  kindRouter: 'router', kindModel: 'modelo', cannotShort: 'sin respuesta', exists: n => `${n} ya existe`, overview: 'Resumen', problems: n => (n === 1 ? '1 problema' : `${n} problemas`), nested: 'Routers anidados',
+  kindRouter: 'router', kindModel: 'modelo', cannotShort: 'no puede responder', exists: n => `${n} ya existe`, overview: 'Resumen', problems: n => (n === 1 ? '1 problema' : `${n} problemas`), nested: 'Routers anidados',
   backup: 'reserva', backupHint: 'Solo se usa cuando ningún grupo con más prioridad de este router puede responder.',
   loop: 'bucle', cannot: 'no puede responder', isNew: 'nuevo', toDelete: 'se quitará', changed: 'cambiado',
-  legend: 'Leyenda', lReady: 'listo', lBackup: 'nivel de reserva', lOff: 'desactivado por ti', lBroken: 'no puede responder', lWarn: 'proveedor apagado', lLoop: 'bucle', lPending: 'cambio pendiente',
+  legend: 'Leyenda', lReady: 'listo', lBackup: 'nivel de reserva', lOff: 'desactivado por ti', lBroken: 'no puede responder (✕)', lWarn: 'proveedor apagado (!)', lLoop: 'bucle', lPending: 'cambio pendiente',
   stepBack: 'Deshacer paso', graph: 'Grafo', list: 'Lista', views: 'Vista',
   storedIn: 'Se guarda en', pool: 'Los miembros rotan por turnos; dentro de un router no hay orden ni peso.',
   emptyGraph: 'Aún no hay routers. Crea el primero.', nobody: 'nadie lo sirve',
@@ -43,7 +49,9 @@ Object.assign(T.es, {
 
 const G = {
   x: 0, y: 0, z: 1, fitted: false, narrow: false, query: '', selected: null, isolate: false,
-  sheet: null, active: null, layout: null, legend: false,
+  sheet: null, active: null, layout: null, legend: false, numbers: new Map(), model: null,
+  // 'grouped', 'combined' or, until chosen, whichever suits the size.
+  arrangement: store.get(localStorage, 'rs-layout'),
 };
 const SVG = 'http://www.w3.org/2000/svg';
 const lower = s => s.toLowerCase();
@@ -64,7 +72,7 @@ const ICONS = {
   model: 'M8 1.8 13.5 5v6L8 14.2 2.5 11V5zM2.8 5.2 8 8.2l5.2-3M8 8.2v5.8',
   provider: 'M3 3.5h10v3.5H3zM3 9h10v3.5H3zM5 5.3h.1M5 10.8h.1',
   plus: 'M8 3v10M3 8h10', minus: 'M3 8h10', grip: 'M6 4h.1M10 4h.1M6 8h.1M10 8h.1M6 12h.1M10 12h.1',
-  close: 'M4 4l8 8M12 4l-8 8',
+  close: 'M4 4l8 8M12 4l-8 8', more: 'M3.5 8h.1M8 8h.1M12.5 8h.1',
 };
 const icon = name => svg('svg', { viewBox: '0 0 16 16', class: `icon i-${name}`, 'aria-hidden': 'true', focusable: 'false' }, svg('path', { d: ICONS[name] }));
 
@@ -186,225 +194,55 @@ function graphModel() {
   return { nodes, edges };
 }
 
+/** Each router's number (top routers first); its colour follows from it. */
+function numberRouters(model) {
+  const roots = rootsOf(model);
+  const rest = [...model.nodes.values()].filter(n => n.kind === 'router' && !roots.includes(n.id)).map(n => n.id);
+  return new Map([...roots, ...rest].map((id, i) => [id, i + 1]));
+}
+const hue = n => `hue-${(n - 1) % HUES}`;
+const numberTag = (id, extra = '') => {
+  const n = G.numbers.get(id);
+  return n && h('span', { class: `num ${hue(n)} ${extra}`, title: G.model?.nodes.get(id)?.name, 'aria-hidden': 'true' }, String(n));
+};
+/** Routers that list the node directly. */
+const usersOf = (model, id) => [...new Set(model.edges.filter(e => e.kind === 'member' && e.to === id).map(e => e.from))]
+  .sort((a, b) => G.numbers.get(a) - G.numbers.get(b));
+
 function routerState(r) {
   if (!r.enabled) return 'off';
   if (r.in_cycle) return 'loop';
   return r.usable ? 'ok' : 'dead';
 }
 
-/** Ids reachable from `id` in one direction, `id` included. */
-function walk(edges, id, down) {
+/** Nodes and edges reachable from `id` in one direction, `id` included. */
+function walk(edges, id, down, out = { nodes: new Set(), edges: new Set() }) {
+  out.nodes.add(id);
   const seen = new Set([id]);
   const queue = [id];
   while (queue.length) {
     const at = queue.pop();
     for (const e of edges) {
       const [a, b] = down ? [e.from, e.to] : [e.to, e.from];
-      if (a === at && !seen.has(b)) { seen.add(b); queue.push(b); }
+      if (a !== at) continue;
+      out.edges.add(e.id);
+      out.nodes.add(b);
+      if (!seen.has(b)) { seen.add(b); queue.push(b); }
     }
   }
-  return seen;
+  return out;
 }
 
+/** Everything on a path through a node or a connection. */
 function related(model, selected) {
   if (!selected) return null;
   const edge = selected.startsWith('e:') && model.edges.find(e => e.id === selected);
   const ids = edge ? [edge.from, edge.to] : [selected];
   if (!model.nodes.has(ids[0])) return null;
-  const out = new Set();
-  walk(model.edges, ids[0], false).forEach(i => out.add(i));
-  walk(model.edges, ids[edge ? 1 : 0], true).forEach(i => out.add(i));
+  const out = walk(model.edges, ids[0], false);
+  walk(model.edges, ids[edge ? 1 : 0], true, out);
+  if (edge) out.edges.add(edge.id);
   return out;
-}
-
-/* ---- layout: columns by nesting depth, then models, then providers ---- */
-
-/** Put ordered boxes as close as possible to their wanted centres without overlap. */
-function place(column, gap) {
-  const blocks = [];
-  let offset = 0;
-  for (const v of column) {
-    let block = { sum: v.want - v.h / 2 - offset, n: 1, items: [[v, offset]] };
-    offset += v.h + gap;
-    while (blocks.length && blocks.at(-1).sum / blocks.at(-1).n >= block.sum / block.n) {
-      const prev = blocks.pop();
-      block = { sum: prev.sum + block.sum, n: prev.n + block.n, items: [...prev.items, ...block.items] };
-    }
-    blocks.push(block);
-  }
-  for (const b of blocks) for (const [v, off] of b.items) v.y = b.sum / b.n + off;
-}
-
-function layout(model, narrow) {
-  // Columns: routers by depth, then models, then who serves them.
-  const widths = narrow ? { router: 140, model: 136, provider: 128 } : { router: 198, model: 188, provider: 164 };
-  const GX = narrow ? 28 : 78;
-  const GY = narrow ? 14 : 18;
-  const height = { router: 70, model: 58, provider: 52, dummy: 12 };
-  const all = [...model.nodes.values()];
-  const routers = all.filter(n => n.kind === 'router');
-  const isRouter = id => id.startsWith('r:');
-
-  // Depth first over router-to-router edges; an edge into the current path closes a loop.
-  const children = new Map(routers.map(r => [r.id, []]));
-  const incoming = new Set();
-  for (const e of model.edges) {
-    if (e.kind === 'member' && isRouter(e.to)) {
-      children.get(e.from).push(e);
-      if (e.from !== e.to) incoming.add(e.to);
-    }
-  }
-  const state = new Map();
-  const order = [];
-  const back = new Set();
-  const visit = id => {
-    state.set(id, 1);
-    for (const e of children.get(id)) {
-      if (state.get(e.to) === 1) back.add(e.id);
-      else if (!state.has(e.to)) visit(e.to);
-    }
-    state.set(id, 2);
-    order.unshift(id);
-  };
-  [...routers.filter(r => !incoming.has(r.id)), ...routers].forEach(r => state.has(r.id) || visit(r.id));
-  const depth = new Map(routers.map(r => [r.id, 0]));
-  for (const id of order) {
-    for (const e of children.get(id)) {
-      if (!back.has(e.id)) depth.set(e.to, Math.max(depth.get(e.to), depth.get(id) + 1));
-    }
-  }
-  const deepest = Math.max(0, ...depth.values());
-  const rankOf = n => (n.kind === 'router' ? depth.get(n.id) : n.kind === 'model' ? deepest + 1 : deepest + 2);
-  const columns = Array.from({ length: deepest + 3 }, () => []);
-  const boxes = new Map();
-  const box = (id, rank, kind) => {
-    const v = { id, rank, h: height[kind], in: [], out: [], dummy: kind === 'dummy' };
-    boxes.set(id, v);
-    columns[rank].push(v);
-    return v;
-  };
-  // Insert in the order a reader meets them, so related boxes start close together.
-  const added = new Set();
-  const out = new Map();
-  for (const e of model.edges) out.set(e.from, [...(out.get(e.from) || []), e]);
-  const insert = id => {
-    if (added.has(id)) return;
-    added.add(id);
-    const n = model.nodes.get(id);
-    box(id, rankOf(n), n.kind);
-    (out.get(id) || []).forEach(e => insert(e.to));
-  };
-  [...routers.filter(r => !incoming.has(r.id)), ...routers, ...all].forEach(n => insert(n.id));
-
-  const chains = new Map();
-  for (const e of model.edges) {
-    const a = boxes.get(e.from);
-    const b = boxes.get(e.to);
-    if (back.has(e.id) || b.rank <= a.rank) continue;
-    let prev = a;
-    const chain = [];
-    for (let rank = a.rank + 1; rank < b.rank; rank++) {
-      const dummy = box(`${e.id}@${rank}`, rank, 'dummy');
-      chain.push(dummy);
-      prev.out.push(dummy);
-      dummy.in.push(prev);
-      prev = dummy;
-    }
-    prev.out.push(b);
-    b.in.push(prev);
-    chains.set(e.id, chain);
-  }
-
-  const index = () => columns.forEach(c => c.forEach((v, i) => { v.i = i; }));
-  index();
-  for (let pass = 0; pass < 4; pass++) {
-    for (const side of ['in', 'out']) {
-      const sweep = side === 'in' ? columns.slice(1) : columns.slice(0, -1).reverse();
-      for (const column of sweep) {
-        for (const v of column) v.bary = v[side].length ? v[side].reduce((s, u) => s + u.i, 0) / v[side].length : v.i;
-        column.sort((a, b) => a.bary - b.bary || a.i - b.i);
-        index();
-      }
-    }
-  }
-  for (const column of columns) {
-    let y = 0;
-    for (const v of column) { v.y = y; y += v.h + GY; }
-  }
-  const centre = v => v.y + v.h / 2;
-  for (let pass = 0; pass < 6; pass++) {
-    const forward = pass % 2 === 0;
-    for (const column of forward ? columns.slice(1) : columns.slice(0, -1).reverse()) {
-      for (const v of column) {
-        const near = forward ? v.in : v.out;
-        v.want = near.length ? near.reduce((s, u) => s + centre(u), 0) / near.length : centre(v);
-      }
-      place(column, GY);
-    }
-  }
-  const top = Math.min(0, ...[...boxes.values()].map(v => v.y));
-  const HEAD = 34;
-  const colW = columns.map((_, rank) => widths[rank <= deepest ? 'router' : rank === deepest + 1 ? 'model' : 'provider']);
-  // A loop's way back bulges past its columns.
-  const margin = back.size ? Math.round(GX * 0.7) : narrow ? 8 : 16;
-  const colX = colW.map((_, rank) => margin + colW.slice(0, rank).reduce((s, w) => s + w + GX, 0));
-  for (const v of boxes.values()) {
-    v.y += HEAD - top;
-    v.x = colX[v.rank];
-    v.w = colW[v.rank];
-  }
-  const bottom = Math.max(HEAD, ...[...boxes.values()].map(v => v.y + v.h));
-  return {
-    boxes, chains, columns, GX, back: [...back],
-    width: colX.at(-1) + colW.at(-1) + margin,
-    height: bottom + (back.size ? 30 + back.size * 12 : 24),
-    heads: [
-      { x: colX[0], text: t('routers') },
-      deepest > 0 && { x: colX[1], text: t('nested') },
-      { x: colX[deepest + 1], text: t('models') },
-      { x: colX[deepest + 2], text: t('servedBy') },
-    ].filter(Boolean),
-  };
-}
-
-/** The path of an edge and the point where its label goes. */
-function route(edge, where, offset) {
-  const a = where.boxes.get(edge.from);
-  const b = where.boxes.get(edge.to);
-  const x1 = a.x + a.w;
-  const y1 = a.y + a.h / 2 + offset;
-  const x2 = b.x;
-  const y2 = b.y + b.h / 2 + offset;
-  if (!where.chains.has(edge.id)) {
-    // Back to an earlier column: under every card in between, turning in the gutters.
-    // A router that lists itself only needs to get round its own card.
-    const under = edge.from === edge.to ? a.y + a.h - 6
-      : Math.max(a.y + a.h, b.y + b.h, ...where.columns.slice(Math.min(a.rank, b.rank), Math.max(a.rank, b.rank) + 1).flat().map(v => v.y + v.h));
-    const low = under + 16 + (edge.from === edge.to ? 0 : Math.max(0, where.back.indexOf(edge.id)) * 12) + offset;
-    const c = where.GX * 0.66;
-    return {
-      d: `M${x1} ${y1} C${x1 + c} ${y1} ${x1 + c} ${low} ${x1} ${low} L${x2} ${low} C${x2 - c} ${low} ${x2 - c} ${y2} ${x2} ${y2}`,
-      label: [(x1 + x2) / 2, low],
-    };
-  }
-  const points = [[x1, y1]];
-  for (const v of where.chains.get(edge.id)) points.push([v.x, v.y + v.h / 2], [v.x + v.w, v.y + v.h / 2]);
-  points.push([x2, y2]);
-  let d = `M${x1} ${y1}`;
-  for (let i = 1; i < points.length; i++) {
-    const [px, py] = points[i - 1];
-    const [qx, qy] = points[i];
-    d += i % 2 ? ` C${(px + qx) / 2} ${py} ${(px + qx) / 2} ${qy} ${qx} ${qy}` : ` L${qx} ${qy}`;
-  }
-  // A long edge has a level stretch of its own for the label. A short one gets it
-  // towards the far end, clear of the fan-out.
-  const lane = where.chains.get(edge.id)[0];
-  if (lane) return { d, label: [lane.x + lane.w / 2, lane.y + lane.h / 2] };
-  const [qx, qy] = points[1];
-  const s = 0.68;
-  const mix = 3 * s * s - 2 * s * s * s;
-  const along = 1.5 * s * (1 - s) + s * s * s;
-  return { d, label: [x1 + (qx - x1) * along, y1 + (qy - y1) * mix] };
 }
 
 /* ---- words ---- */
@@ -419,7 +257,7 @@ function nodeMeta(n) {
     const bits = [];
     if (!r.enabled) bits.push(t('routerOff'));
     else if (!r.usable) bits.push(t('cannotShort'));
-    else bits.push(T[lang].usable(r.usable));
+    else bits.push(T[lang].usable(r.usable, r.members.length));
     if (r.in_cycle) bits.push(t('loop'));
     if (n.pending === 'added') bits.push(t('isNew'));
     if (n.pending === 'changed') bits.push(t('changed'));
@@ -501,6 +339,7 @@ async function addToRouter(router, model) {
     if (!await dialog(`${model} → ${router}`, [h('label', {}, t('storedIn'), where)], t('add'))) return;
     list = JSON.parse(where.value);
   }
+  if (!await loopAccepted(router, model)) return;
   G.selected = `r:${lower(router)}`;
   G.sheet = null;
   await stage({ op: 'add_member', list, router, model }, addedNote(model, router, list));
@@ -515,6 +354,7 @@ function searchList(items, render) {
   const listeners = [];
   let shown = [];
   const choose = item => {
+    if (item?.blocked) return;
     picked = item;
     [...box.children].forEach((el, i) => el.setAttribute('aria-selected', shown[i] === item));
     box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -525,11 +365,12 @@ function searchList(items, render) {
     const found = items.filter(i => lower(i.name).includes(q));
     shown = found.slice(0, 80);
     box.replaceChildren(...shown.map(item => h('div', {
-      class: 'option', role: 'option', 'data-name': item.name, 'aria-selected': 'false',
-      onclick: () => choose(item), ondblclick: () => $('confirm').click(),
+      class: 'option', role: 'option', 'data-name': item.name, 'aria-selected': 'false', 'aria-disabled': item.blocked ? 'true' : undefined,
+      onclick: () => choose(item), ondblclick: () => { if (!item.blocked) $('confirm').click(); },
     }, render(item))));
     note.textContent = !found.length ? t('noMatch') : found.length > shown.length ? T[lang].more(found.length - shown.length) : '';
-    choose(shown[0] || null);
+    picked = null;
+    choose(shown.find(i => !i.blocked) || null);
   };
   input.addEventListener('input', fill);
   input.addEventListener('keydown', e => {
@@ -566,10 +407,16 @@ async function pickMember(router, preferred = '') {
     if (best) where.value = listKey(best);
     else if (valid.some(l => listKey(l) === keep)) where.value = keep;
   });
+  const warn = h('p', { class: 'alert', id: 'loop-warning', hidden: true });
+  list.onchange(item => {
+    const loops = !!item && !!(router || name.value.trim()) && wouldLoop(router || name.value.trim(), item.name);
+    warn.hidden = !loops;
+    warn.textContent = loops ? T[lang].loopText(item.name, router || name.value.trim()) : '';
+  });
   name?.addEventListener('input', list.refresh);
   list.fill();
   if (preferred) list.choose(items.find(c => c.name === preferred));
-  const body = [name && h('label', {}, t('name'), name), ...list.nodes, h('label', {}, t('storedIn'), where), h('p', { class: 'hint' }, t('pool'))];
+  const body = [name && h('label', {}, t('name'), name), ...list.nodes, h('label', {}, t('storedIn'), where), warn, h('p', { class: 'hint' }, t('pool'))];
   const yes = await dialog(router ? T[lang].addMemberTo(router) : t('newRouter'), body.filter(Boolean), router ? t('add') : t('create'));
   if (!yes) return;
   const target = router || name.value.trim();
@@ -681,7 +528,7 @@ function fit(everything) {
   const l = G.layout;
   if (!c || !l || !c.clientWidth) return;
   const least = everything === true ? 0.2 : G.narrow ? 0.72 : 0.78;
-  G.z = Math.max(least, Math.min(1.15, (c.clientWidth - 8) / l.width, (c.clientHeight - 64) / l.height));
+  G.z = Math.max(least, Math.min(1.15, (c.clientWidth - 8) / l.width, (c.clientHeight - 90) / l.height));
   G.x = Math.max(4, (c.clientWidth - l.width * G.z) / 2);
   G.y = Math.max(52, (c.clientHeight - l.height * G.z) / 2);
   transform();
@@ -690,7 +537,7 @@ function fit(everything) {
 /** Bring a node into view, moving as little as possible unless `middle`. */
 function reveal(id, middle = false) {
   const c = $('canvas');
-  const v = G.layout?.boxes.get(id);
+  const v = G.layout?.boxes.get(id) || boxOf(id);
   if (!c || !v) return;
   const left = v.x * G.z + G.x;
   const top = v.y * G.z + G.y;
@@ -716,9 +563,9 @@ function panAndZoom(canvas) {
   let moved = false;
   let background = false;
   canvas.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || e.target.closest('.canvas-tools, .legend, .node-add, .grip')) return;
+    if (e.button !== 0 || e.target.closest('.canvas-tools, .arrangement, .legend, .node-add, .node-menu, .grip')) return;
     // A mouse drag that starts on a node carries the name; a finger pans.
-    const onItem = e.target.closest('.node, .edge-hit, .tag');
+    const onItem = e.target.closest('.node, .edge-hit, .tag, .from');
     if (onItem && e.pointerType !== 'touch') return;
     if (!pointers.size) { moved = false; background = !onItem; }
     else moved = true;
@@ -777,63 +624,95 @@ function panAndZoom(canvas) {
 
 /* ---- rendering ---- */
 
-function select(id, { open: show = true, middle = false } = {}) {
+/** The box to show for a node: the one in use, else its first copy. */
+function boxOf(id) {
+  const active = G.layout?.boxes.get(G.active);
+  if (active?.id === id) return active;
+  return [...(G.layout?.boxes.values() || [])].filter(b => b.id === id).sort((a, b) => a.rank - b.rank || a.y - b.y)[0];
+}
+
+function select(id, { open: show = true, middle = false, key = null } = {}) {
   G.selected = id;
-  if (id && !id.startsWith('e:')) G.active = id;
+  if (key) G.active = key;
   G.sheet = id && show ? 'inspector' : G.sheet === 'inspector' ? null : G.sheet;
   if (!id) G.isolate = false;
   render();
+  if (id && !id.startsWith('e:') && !key) {
+    const box = boxOf(id);
+    if (box && box.key !== G.active) { G.active = box.key; render(); }
+  }
   // Jumping there from a list must land at a size that can be read.
   if (id && middle) G.z = Math.max(G.z, 0.85);
   if (id) reveal(id, middle || (G.narrow && G.sheet === 'inspector'));
 }
 
 /** Arrows: left and right follow edges, up and down walk the column. */
-function moveFocus(model, id, key) {
-  const v = G.layout.boxes.get(id);
+function moveFocus(key, arrow) {
+  const v = G.layout.boxes.get(key);
   let next;
-  if (key === 'ArrowUp' || key === 'ArrowDown') {
+  if (arrow === 'ArrowUp' || arrow === 'ArrowDown') {
     const column = G.layout.columns[v.rank].filter(b => !b.dummy).sort((a, b) => a.y - b.y);
-    next = column[column.findIndex(b => b.id === id) + (key === 'ArrowDown' ? 1 : -1)]?.id;
+    next = column[column.findIndex(b => b.key === key) + (arrow === 'ArrowDown' ? 1 : -1)];
   } else {
-    const right = key === 'ArrowRight';
-    next = model.edges.filter(e => (right ? e.from : e.to) === id).map(e => (right ? e.to : e.from))
-      .sort((a, b) => G.layout.boxes.get(a).y - G.layout.boxes.get(b).y)[0];
+    const right = arrow === 'ArrowRight';
+    next = G.layout.links.filter(l => (right ? l.from : l.to) === v).map(l => (right ? l.to : l.from))
+      .sort((a, b) => a.y - b.y)[0];
   }
   if (!next) return;
-  G.active = next;
-  const el = document.querySelector(`[data-key="${CSS.escape(`node:${next}`)}"]`);
-  document.querySelectorAll('.node-main').forEach(b => b.setAttribute('tabindex', b === el ? '0' : '-1'));
+  G.active = next.key;
+  const el = document.querySelector(`[data-key="${CSS.escape(`node:${next.key}`)}"]`);
+  document.querySelectorAll('.node button').forEach(b => b.setAttribute('tabindex', b.closest('.node') === el.closest('.node') ? '0' : '-1'));
   el.focus({ preventScroll: true });
-  reveal(next);
+  reveal(next.key);
 }
 
-function nodeView(model, n, lit, q) {
-  const v = G.layout.boxes.get(n.id);
-  const classes = ['node', n.kind, `state-${n.state}`];
-  if (n.pending) classes.push(`pending-${n.pending}`);
-  if (G.selected === n.id) classes.push('selected');
-  if (lit && !lit.has(n.id)) classes.push('dim');
-  if (q && lower(n.name).includes(q)) classes.push('match');
+/** Light one router's or model's whole path and dim the rest, without rebuilding. */
+function spotlight(id) {
+  const world = stageEl();
+  if (!world || !G.model) return;
+  const lit = id && !document.body.classList.contains('dragging') ? related(G.model, id) : null;
+  world.classList.toggle('spot', !!lit);
+  for (const el of world.querySelectorAll('[data-node]')) el.classList.toggle('lit', !!lit && lit.nodes.has(el.dataset.node));
+  for (const el of world.querySelectorAll('[data-of]')) el.classList.toggle('lit', !!lit && lit.edges.has(el.dataset.of));
+}
+
+/** A card, not yet placed: its text decides how tall it has to be. */
+function nodeView(model, n, { users, repeated }) {
   const meta = nodeMeta(n);
+  const number = G.numbers.get(n.id);
   const main = h('button', {
-    type: 'button', class: 'node-main', 'data-key': `node:${n.id}`, title: n.name,
-    tabindex: G.active === n.id ? '0' : '-1', 'aria-pressed': String(G.selected === n.id),
-    'aria-label': `${t({ router: 'kindRouter', model: 'kindModel', provider: 'servedBy' }[n.kind])}: ${n.name}. ${meta}`,
-    onclick: () => { if (!dragged) select(n.id); },
+    type: 'button', class: 'node-main', title: n.name, 'aria-pressed': String(G.selected === n.id),
+    'aria-label': [`${t({ router: 'kindRouter', model: 'kindModel', provider: 'servedBy' }[n.kind])}${number ? ` ${number}` : ''}: ${n.name}. ${meta}`,
+      users.length > 1 && T[lang].userList(users.map(id => model.nodes.get(id)?.name).join(', ')), repeated && t('shared')].filter(Boolean).join('. '),
+    onclick: () => { if (!dragged) select(n.id, { key: main.closest('.node').dataset.box }); },
     onkeydown: e => {
-      if (e.key.startsWith('Arrow')) { e.preventDefault(); moveFocus(model, n.id, e.key); }
+      if (e.key.startsWith('Arrow')) { e.preventDefault(); moveFocus(main.closest('.node').dataset.box, e.key); }
       else if (e.key === 'Escape') { e.preventDefault(); select(null); }
     },
-  }, icon(n.kind), h('span', { class: 'node-text' },
+    onfocus: () => { if (main.matches(':focus-visible')) spotlight(n.id); },
+    onblur: () => spotlight(null),
+  }, number ? numberTag(n.id, 'tile') : icon(n.kind), h('span', { class: 'node-text' },
     h('span', { class: 'node-name' }, n.name),
-    h('span', { class: 'node-meta' }, h('span', { class: 'dot' }), h('span', {}, meta))));
-  const el = h('div', { class: classes.join(' '), 'data-node': n.id, 'data-router': n.router ? n.name : undefined }, main);
+    h('span', { class: 'node-meta' }, h('span', { class: 'dot' }), h('span', {}, meta)),
+    (users.length > 1 || repeated) && h('span', { class: 'node-users', title: repeated ? t('sharedHint') : undefined },
+      h('span', {}, repeated ? `⧉ ${t('shared')}` : t('usedBy')),
+      // An outlined number is a router that lists it switched off.
+      users.length > 1 && users.slice(0, 6).map(id => numberTag(id, model.edges.concat(G.model.edges).some(e => e.from === id && e.to === n.id && e.member?.enabled && e.pending !== 'removed') ? '' : 'muted-user')),
+      users.length > 6 && `+${users.length - 6}`)));
+  const classes = ['node', n.kind, `state-${n.state}`, number && hue(number)].filter(Boolean);
+  if (n.pending) classes.push(`pending-${n.pending}`);
+  const el = h('div', {
+    class: classes.join(' '), 'data-node': n.id, 'data-router': n.router ? n.name : undefined,
+    onpointerenter: e => { if (e.pointerType === 'mouse') spotlight(n.id); },
+    onpointerleave: () => spotlight(null),
+  }, main);
   if (n.kind === 'router' && n.router) {
-    el.append(h('button', {
-      type: 'button', class: 'node-add', tabindex: G.active === n.id ? '0' : '-1', 'data-key': `add:${n.id}`,
-      title: T[lang].addMemberTo(n.name), 'aria-label': T[lang].addMemberTo(n.name), onclick: () => pickMember(n.name),
-    }, icon('plus')));
+    el.append(
+      h('button', { type: 'button', class: 'node-add', title: T[lang].addMemberTo(n.name), 'aria-label': T[lang].addMemberTo(n.name), onclick: () => pickMember(n.name) }, icon('plus')),
+      h('button', {
+        type: 'button', class: 'node-menu', title: T[lang].routerActions(n.name), 'aria-label': T[lang].routerActions(n.name), 'aria-haspopup': 'menu',
+        onclick: e => openMenu(e.currentTarget, n.name, routerActions(n.name)),
+      }, icon('more')));
   }
   // Models and routers can be dragged onto a router; on touch only by the grip.
   if (n.kind === 'model' || (n.kind === 'router' && n.router)) {
@@ -842,81 +721,173 @@ function nodeView(model, n, lit, q) {
     dragSource(main, n.name, false);
     el.append(grip);
   }
-  el.style.left = `${v.x}px`;
-  el.style.top = `${v.y}px`;
-  el.style.width = `${v.w}px`;
-  el.style.height = `${v.h}px`;
   return el;
 }
 
+/** The height each card needs at its column's width. */
+function measure(cards, space) {
+  const bench = h('div', { class: 'bench', 'aria-hidden': 'true' }, [...cards.values()]);
+  for (const el of cards.values()) el.style.width = `${space.width[G.model.nodes.get(el.dataset.node).kind]}px`;
+  document.body.append(bench);
+  const least = { router: 64, model: 56, provider: 50 };
+  const heights = new Map([...cards].map(([id, el]) => [id, Math.max(least[G.model.nodes.get(id).kind], Math.ceil(el.offsetHeight))]));
+  bench.remove();
+  return heights;
+}
+
+function placeNode(el, box, state) {
+  const classes = state.selected ? ' selected' : '';
+  const dim = state.lit && !state.lit.nodes.has(box.id) ? ' dim' : '';
+  const match = state.q && lower(el.querySelector('.node-name').textContent).includes(state.q) ? ' match' : '';
+  el.className += `${classes}${dim}${match}`;
+  el.dataset.box = box.key;
+  const tab = G.active === box.key ? '0' : '-1';
+  el.querySelector('.node-main').dataset.key = `node:${box.key}`;
+  el.querySelectorAll('button').forEach(b => b.setAttribute('tabindex', tab));
+  const add = el.querySelector('.node-add');
+  if (add) add.dataset.key = `add:${box.key}`;
+  const menu = el.querySelector('.node-menu');
+  if (menu) menu.dataset.key = `menu:${box.key}`;
+  Object.assign(el.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+  return el;
+}
+
+/** What a connection says next to where it starts; a symbol where words cannot fit. */
+function tagText(e) {
+  const word = (long, short) => (G.narrow ? short : long);
+  if (e.pending === 'removed') return word(t('removing'), '−');
+  if (e.pending === 'added') return '+';
+  if (e.state === 'loop') return word(t('loop'), '↺');
+  if (e.state === 'off') return word(t('offTag'), '‖');
+  if (e.state === 'broken') return '✕';
+  if (e.state === 'warn') return '!';
+  return e.backup ? word(`${t('backup')} ${e.member.priority}`, String(e.member.priority)) : '';
+}
+
+const tagWidth = e => {
+  const text = e.kind === 'member' ? tagText(e) : '';
+  return text ? Math.max(18, Math.ceil([...text].length * 6.2) + 10) : 0;
+};
+
 function edgesView(model, lit) {
-  const root = svg('svg', { class: 'edges', width: G.layout.width, height: G.layout.height + 40, 'aria-hidden': 'true' },
-    svg('defs', {}, svg('marker', { id: 'arrow', viewBox: '0 0 8 8', refX: 7.5, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' },
-      svg('path', { d: 'M0 0 8 4 0 8z', class: 'arrow' }))));
-  const pairs = new Map();
-  for (const e of model.edges) pairs.set(`${e.from}>${e.to}`, (pairs.get(`${e.from}>${e.to}`) || 0) + 1);
-  const nth = new Map();
-  const labels = [];
+  const marker = name => svg('marker', { id: `arrow-${name}`, viewBox: '0 0 8 8', refX: 7.5, refY: 4, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto' },
+    svg('path', { d: 'M0 0 8 4 0 8z', class: `arrow ${name}` }));
+  const root = svg('svg', { class: 'edges', width: G.layout.width, height: G.layout.height, 'aria-hidden': 'true' },
+    svg('defs', {}, Array.from({ length: HUES }, (_, i) => marker(`hue-${i}`))));
+  const marks = [];
   const hits = [];
   // Draw what matters last, so it stays on top.
-  const weight = e => (lit && lit.has(e.from) && lit.has(e.to) ? 4 : 0) + (e.pending ? 3 : e.state === 'loop' ? 2 : e.state === 'ok' ? 1 : 0);
-  for (const e of [...model.edges].sort((a, b) => weight(a) - weight(b))) {
-    const pair = `${e.from}>${e.to}`;
-    const i = nth.get(pair) || 0;
-    nth.set(pair, i + 1);
-    const { d, label } = route(e, G.layout, (i - (pairs.get(pair) - 1) / 2) * 12);
-    const dim = lit && !(lit.has(e.from) && lit.has(e.to)) ? ' dim' : '';
-    const classes = `edge ${e.state}${e.backup ? ' backup' : ''}${e.pending ? ` pending-${e.pending}` : ''}${G.selected === e.id ? ' selected' : ''}${dim}`;
-    if (e.pending || G.selected === e.id) root.append(svg('path', { d, class: `halo ${G.selected === e.id ? 'selected' : e.pending}${dim}` }));
-    root.append(svg('path', { d, class: classes, 'data-edge': e.id, 'marker-end': e.kind === 'member' ? 'url(#arrow)' : undefined }));
+  const weight = e => (lit?.edges.has(e.id) ? 4 : 0) + (e.pending ? 3 : e.state === 'loop' ? 2 : e.state === 'ok' ? 1 : 0);
+  for (const l of [...G.layout.links].sort((a, b) => weight(a.edge) - weight(b.edge))) {
+    const e = l.edge;
+    const dim = lit && !lit.edges.has(e.id) ? ' dim' : '';
+    const number = e.kind === 'member' ? G.numbers.get(e.from) : 0;
+    const colour = number ? hue(number) : 'neutral';
+    const classes = `edge ${colour} ${e.state}${e.backup ? ' backup' : ''}${e.pending ? ` pending-${e.pending}` : ''}${G.selected === e.id ? ' selected' : ''}${dim}`;
+    if (e.pending || G.selected === e.id) root.append(svg('path', { d: l.d, class: `halo ${G.selected === e.id ? `selected ${colour}` : e.pending}${dim}`, 'data-of': e.id }));
+    root.append(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${colour})` : undefined }));
     if (e.kind !== 'member') continue;
-    // The gaps between columns on a phone only fit a symbol.
-    const word = (long, short) => (G.narrow ? short : long);
-    const text = e.pending === 'removed' ? word(t('removing'), '−') : e.pending === 'added' ? '+' : e.state === 'loop' ? t('loop')
-      : e.state === 'off' ? word(t('offTag'), '‖') : e.state === 'broken' || e.state === 'warn' ? '!'
-        : e.backup ? word(`${t('backup')} ${e.member.priority}`, String(e.member.priority)) : '';
-    if (text) labels.push({ text, at: label, classes: `tag ${e.state}${e.pending ? ` pending-${e.pending}` : ''}${dim}`, id: e.id });
-    const hit = svg('path', { d, class: 'edge-hit', 'data-hit': e.id, onclick: () => select(e.id) },
-      svg('title', {}, `${e.router} → ${e.member.name}: ${edgeText(e)}`));
-    hits.push(hit);
+    const over = { onpointerenter: ev => { if (ev.pointerType === 'mouse') spotlight(e.id); }, onpointerleave: () => spotlight(null) };
+    const text = tagText(e);
+    if (text) {
+      const width = tagWidth(e);
+      const x = l.start[0] + 6;
+      const y = l.start[1];
+      marks.push(svg('g', { class: `tag ${e.state}${e.pending ? ` pending-${e.pending}` : ''}${dim}`, 'data-of': e.id, onclick: () => select(e.id), ...over },
+        svg('rect', { x, y: y - 8.5, width, height: 17, rx: 8.5 }),
+        svg('text', { x: x + width / 2, y: y + 3.8, 'text-anchor': 'middle' }, text)));
+    }
+    // Where several arrive together, each says which router it comes from.
+    if (l.shared) {
+      const x = l.end[0] - (G.narrow ? 11 : 16);
+      const y = l.end[1];
+      marks.push(svg('g', { class: `from ${colour}${dim}`, 'data-of': e.id, onclick: () => select(e.id), ...over },
+        svg('circle', { cx: x, cy: y, r: l.to.inGap < 16 ? 6 : 7.5 }),
+        svg('text', { x, y: y + 3.5, 'text-anchor': 'middle' }, String(number))));
+    }
+    hits.push(svg('path', { d: l.d, class: 'edge-hit', 'data-hit': e.id, onclick: () => select(e.id), ...over },
+      svg('title', {}, `${e.router} → ${e.member.name}: ${edgeText(e)}`)));
   }
-  root.append(...hits);
-  for (const l of labels) {
-    const width = [...l.text].length * 6.4 + 12;
-    root.append(svg('g', { class: l.classes, onclick: () => select(l.id) },
-      svg('rect', { x: l.at[0] - width / 2, y: l.at[1] - 9, width, height: 18, rx: 9 }),
-      svg('text', { x: l.at[0], y: l.at[1] + 3.8, 'text-anchor': 'middle' }, l.text)));
-  }
+  root.append(...hits, ...marks);
   return root;
 }
 
+/** One row of the routers panel. */
+function routerRow(c, { parent = null, depth = 0, edge = null, again = false, model }) {
+  const id = `r:${lower(c.name)}`;
+  const r = model.nodes.get(id)?.router;
+  const off = edge && !edge.member.enabled;
+  const dead = r?.enabled && !r.usable;
+  const problem = [r && !r.enabled && t('routerOff'), dead && t('cannotShort'), r?.in_cycle && t('loop')].filter(Boolean).join(' · ');
+  const note = [r && !problem && T[lang].usable(r.usable, r.members.length), off && t('offTag'),
+    usersOf(model, id).length > 1 && `⧉ ${t('shared')}`].filter(Boolean).join(' · ');
+  const where = parent ? `${parent}>${c.name}` : c.name;
+  const grip = h('span', { class: 'grip', 'aria-hidden': 'true' }, icon('grip'));
+  dragSource(grip, c.name, true);
+  const main = h('button', {
+    type: 'button', class: 'item-main', 'data-key': `item:${where}`, title: c.name,
+    onclick: () => { if (!dragged) select(id, { open: !G.narrow, middle: true }); },
+  }, numberTag(id, 'tile'), h('span', { class: 'item-text' },
+    h('span', { class: 'name' }, c.name),
+    problem && h('span', { class: 'muted why' }, problem),
+    note && h('span', { class: 'muted' }, again ? `${note} ↑` : note)));
+  dragSource(main, c.name, false);
+  const menu = h('button', {
+    type: 'button', class: 'item-menu', 'data-key': `item-menu:${where}`, title: T[lang].routerActions(c.name), 'aria-label': T[lang].routerActions(c.name), 'aria-haspopup': 'menu',
+    onclick: e => openMenu(e.currentTarget, c.name, routerActions(c.name, parent)),
+  }, icon('more'));
+  const li = h('li', { 'data-item': c.name, 'data-parent': parent || undefined, class: `${G.selected === id ? 'current' : ''}${off ? ' off' : ''}` }, grip, main, menu);
+  li.style.paddingLeft = `${Math.min(depth, 4) * 14}px`;
+  return li;
+}
+
+/** Top routers with what is inside each; a router's contents are listed only once. */
+function routerTree(model) {
+  const rows = [];
+  const opened = new Set();
+  const visit = (id, depth, parent, edge, path) => {
+    const n = model.nodes.get(id);
+    if (!n?.router) return;
+    const again = opened.has(id) || path.has(id);
+    rows.push(routerRow({ name: n.name }, { parent, depth, edge, again, model }));
+    if (again) return;
+    opened.add(id);
+    for (const e of model.edges) if (e.from === id && e.kind === 'member' && e.pending !== 'removed') visit(e.to, depth + 1, n.name, e, new Set([...path, id]));
+  };
+  rootsOf(model).forEach(id => visit(id, 0, null, null, new Set()));
+  return rows;
+}
+
 function paletteItems() {
+  const model = G.model;
   const q = lower(G.query.trim());
   const all = candidates().filter(c => lower(c.name).includes(q));
   const selected = G.selected?.startsWith('r:') && preview.view.routers.find(r => `r:${lower(r.name)}` === G.selected);
-  const dead = c => c.router && preview.view.routers.some(r => r.name === c.name && r.enabled && !r.usable);
   const item = c => {
     const label = selected ? T[lang].addTo(selected.name) : T[lang].addSome(c.name);
-    const node = c.router ? `r:${lower(c.name)}` : [...(G.layout?.boxes.keys() || [])].find(id => id.startsWith(`m:${lower(c.name)}|`));
+    const node = [...(G.model?.nodes.keys() || [])].find(id => id.startsWith(`m:${lower(c.name)}|`));
     const grip = h('span', { class: 'grip', 'aria-hidden': 'true' }, icon('grip'));
     dragSource(grip, c.name, true);
     const main = h('button', {
       type: 'button', class: 'item-main', 'data-key': `item:${c.name}`, title: c.name,
       onclick: () => { if (!dragged) node ? select(node, { open: !G.narrow, middle: true }) : addName(c.name); },
-    }, icon(c.router ? 'router' : 'model'), h('span', { class: 'item-text' },
+    }, icon('model'), h('span', { class: 'item-text' },
       h('span', { class: 'name' }, c.name),
-      !c.router && h('span', { class: 'muted' }, [...c.sources].join(', ')),
-      dead(c) && h('span', { class: 'muted why' }, t('cannotShort'))));
+      h('span', { class: 'muted' }, [...c.sources].join(', '))));
     dragSource(main, c.name, false);
     const current = !!node && node === G.selected;
     return h('li', { 'data-item': c.name, class: current ? 'current' : undefined }, grip, main,
       h('button', { type: 'button', class: 'item-add', 'data-key': `item-add:${c.name}`, title: label, 'aria-label': `${label}: ${c.name}`, onclick: () => addName(c.name) }, icon('plus')));
   };
-  const section = (title, list) => list.length ? [h('h3', {}, `${title} `, h('span', { class: 'count' }, String(list.length))), h('ul', {}, list.slice(0, 120).map(item)),
-    list.length > 120 && h('p', { class: 'hint' }, T[lang].more(list.length - 120))] : [];
+  const section = (title, count, rows) => rows.length ? [h('h3', {}, `${title} `, h('span', { class: 'count' }, String(count))), h('ul', {}, rows)] : [];
+  const routers = all.filter(c => c.router);
+  const models = all.filter(c => !c.router);
+  // A search shows the matches flat; otherwise the panel shows what is inside what.
+  const rows = q ? routers.map(c => routerRow(c, { model })) : routerTree(model);
   return [
-    ...section(t('routers'), all.filter(c => c.router)),
-    ...section(t('models'), all.filter(c => !c.router)),
+    ...section(t('yourRouters'), routers.length, rows),
+    ...section(t('availableModels'), models.length, models.slice(0, 120).map(item)),
+    models.length > 120 && h('p', { class: 'hint' }, T[lang].more(models.length - 120)),
     !all.length && h('p', { class: 'hint' }, t('noMatch')),
   ].flat().filter(Boolean);
 }
@@ -936,14 +907,16 @@ function palette() {
     onkeydown: e => {
       if (e.key !== 'Enter' || !G.query) return;
       const q = lower(G.query.trim());
-      const named = [...G.layout.boxes].filter(([id, v]) => !v.dummy && !id.startsWith('p:')).map(([id]) => [id, id.slice(2).split('|')[0]]);
+      const named = [...G.model.nodes.keys()].filter(id => !id.startsWith('p:')).map(id => [id, id.slice(2).split('|')[0]]);
       const hit = (named.find(([, name]) => name === q) || named.find(([, name]) => name.includes(q)))?.[0];
       if (hit) select(hit, { middle: true, open: false });
     },
   });
   return h('aside', { class: 'panel', id: 'palette', 'aria-label': t('palette') },
-    h('div', { class: 'panel-head' }, search,
+    h('div', { class: 'panel-head' },
+      h('button', { type: 'button', class: 'primary', id: 'panel-new', 'data-key': 'panel-new', onclick: () => pickMember(null) }, icon('plus'), t('newRouter')),
       h('button', { type: 'button', class: 'sheet-close', 'aria-label': t('close'), onclick: () => { G.sheet = null; render(); } }, icon('close'))),
+    search,
     h('p', { class: 'hint' }, t('dragHint')), items);
 }
 
@@ -962,7 +935,8 @@ function memberActions(router, m) {
 function inspectRouter(n, model) {
   const r = n.router;
   if (!r) return [h('h2', {}, n.name), h('p', {}, t('toDelete'))];
-  const state = !r.enabled ? chip('router-disabled', t('routerOff')) : !r.usable ? chip('no-usable', t('cannot')) : chip('ok', T[lang].usable(r.usable));
+  const state = !r.enabled ? chip('router-disabled', t('routerOff')) : !r.usable ? chip('no-usable', t('cannot')) : chip('ok', T[lang].usable(r.usable, r.members.length));
+  const parents = model.edges.filter(e => e.to === n.id && e.kind === 'member' && e.from !== n.id && e.pending !== 'removed');
   const order = tiers(r, preview.view);
   const staged = (router, m) => {
     const pending = model.edges.find(e => e.id === memberId(router, m))?.pending;
@@ -971,15 +945,22 @@ function inspectRouter(n, model) {
   const leaving = model.edges.filter(e => e.pending === 'removed' && e.from === n.id);
   const lists = [...new Map(r.members.map(m => [listId(m.list), m.list])).values()];
   return [
-    h('p', { class: 'kicker' }, t('kindRouter')),
+    h('p', { class: 'kicker' }, numberTag(n.id), ' ', t(parents.length ? 'nestedRouter' : 'topRouter')),
     h('h2', { tabindex: '-1' }, r.name),
     h('p', { class: 'row' }, state, r.in_cycle && chip('cycle', t('loop'))),
     r.enabled && !r.usable && h('p', { class: 'alert' }, `${t('cannot')}: ${reasonText(r.reason)}.`),
-    h('div', { class: 'row' },
+    h('div', { class: 'row router-add' },
       h('button', { type: 'button', class: 'primary act-add', 'data-key': 'act-add', onclick: () => pickMember(r.name) }, t('addMember')),
+      h('button', { type: 'button', class: 'act-nested', 'data-key': 'act-nested', title: t('menuNested'), onclick: () => newNested(r.name) }, t('nestedShort')),
+      h('button', { type: 'button', class: 'act-existing', 'data-key': 'act-existing', title: t('menuExisting'), onclick: () => addExisting(r.name) }, t('existingShort'))),
+    h('div', { class: 'row' },
       h('button', { type: 'button', class: 'act-toggle', 'data-key': 'act-toggle', onclick: () => stage({ op: 'set_router', router: r.name, enabled: !r.enabled }) }, r.enabled ? t('disable') : t('enable')),
       h('button', { type: 'button', class: 'act-rename', 'data-key': 'act-rename', onclick: () => renameRouter(r.name) }, t('rename')),
       h('button', { type: 'button', class: 'danger act-delete', 'data-key': 'act-delete', onclick: () => deleteRouter(r.name) }, t('del'))),
+    parents.length > 0 && h('section', { class: 'parents' }, h('h3', {}, t('insideOf')),
+      h('ul', {}, parents.map(e => h('li', { class: 'row', 'data-parent': e.router }, numberTag(e.from), nodeLink(e.from, e.router),
+        e.member.enabled ? null : chip('disabled', t('offTag')),
+        h('button', { type: 'button', class: 'small danger act-leave', 'data-key': `leave:${e.id}`, onclick: () => stage({ op: 'remove_member', list: e.member.list, router: e.router, model: e.member.name }) }, t('remove')))))),
     h('p', { class: 'hint' }, t('pool')),
     ...lists.map(list => {
       const members = r.members.filter(m => listId(m.list) === listId(list));
@@ -1023,7 +1004,7 @@ function inspectOther(model, n) {
       h('h3', {}, t('servedBy')),
       n.providers.length ? h('ul', {}, n.providers.map(l => h('li', {}, nodeLink(`p:${l}`, l)))) : h('p', { class: 'alert' }, t('nobody')),
       h('h3', {}, t('usedBy')),
-      h('ul', {}, routers.map(e => h('li', { class: 'row' }, nodeLink(e.from, e.router), chip(e.member.status, edgeText(e))))),
+      h('ul', {}, routers.map(e => h('li', { class: 'row' }, numberTag(e.from), nodeLink(e.from, e.router), chip(e.member.status, edgeText(e))))),
       h('button', { type: 'button', class: 'act-add-to', 'data-key': 'act-add-to', onclick: () => addName(n.name, true) }, T[lang].addSome(n.name)),
     ];
   }
@@ -1073,51 +1054,89 @@ function inspector(model) {
 function legend() {
   const row = (cls, text) => h('li', {}, svg('svg', { viewBox: '0 0 34 10', class: 'swatch', 'aria-hidden': 'true' },
     cls.includes('pending') ? svg('path', { d: 'M2 5h30', class: 'halo added' }) : null, svg('path', { d: 'M2 5h30', class: `edge ${cls}` })), text);
-  const box = h('details', { class: 'legend', open: G.legend }, h('summary', {}, t('legend')), h('ul', {},
+  const box = h('details', { class: 'legend', open: G.legend }, h('summary', {}, t('legend')), h('p', {}, t('colourHint')), h('ul', {},
     row('ok', t('lReady')), row('ok backup', t('lBackup')), row('off', t('lOff')), row('broken', t('lBroken')),
     row('warn', t('lWarn')), row('loop', t('lLoop')), row('ok pending-added', t('lPending'))));
   box.addEventListener('toggle', () => { G.legend = box.open; });
   return box;
 }
 
+/** Lanes per top router read best, until repeating shared nodes would make the page endless. */
+function grouped(model) {
+  if (G.arrangement) return G.arrangement === 'grouped';
+  const lanes = lanesOf(model, true);
+  return lanes.reduce((n, l) => n + l.nodes.length, 0) <= 250;
+}
+
+function arrange(name) {
+  G.arrangement = name;
+  store.set(localStorage, 'rs-layout', name);
+  G.fitted = false;
+  render();
+}
+
 function renderGraph() {
   const narrow = narrowNow();
   if (narrow !== G.narrow) { G.narrow = narrow; G.fitted = false; }
   const full = graphModel();
+  G.model = full;
+  G.numbers = numberRouters(full);
   if (G.selected && !full.nodes.has(G.selected) && !full.edges.some(e => e.id === G.selected)) G.selected = null;
   const lit = related(full, G.selected);
   let model = full;
   if (G.isolate && lit) {
     model = {
-      nodes: new Map([...full.nodes].filter(([id]) => lit.has(id))),
-      edges: full.edges.filter(e => lit.has(e.from) && lit.has(e.to)),
+      nodes: new Map([...full.nodes].filter(([id]) => lit.nodes.has(id))),
+      edges: full.edges.filter(e => lit.edges.has(e.id) || e.kind === 'serves' && lit.nodes.has(e.from)),
     };
   }
-  G.layout = layout(model, narrow);
-  if (!model.nodes.has(G.active)) G.active = model.nodes.keys().next().value || null;
+  const lanesMode = grouped(full);
+  const lanes = lanesOf(model, lanesMode);
+  const times = new Map();
+  for (const lane of lanes) for (const id of lane.nodes) times.set(id, (times.get(id) || 0) + 1);
+  const about = id => {
+    const n = model.nodes.get(id);
+    return { users: n.kind === 'provider' ? [] : usersOf(full, id), repeated: n.kind !== 'provider' && times.get(id) > 1 };
+  };
+  const cards = new Map([...model.nodes].map(([id, n]) => [id, nodeView(model, n, about(id))]));
+  const space = narrow ? SPACE.narrow : SPACE.wide;
+  G.layout = layout(model, lanes, measure(cards, space), tagWidth, narrow);
+  const boxes = G.layout.columns.flatMap(c => c.filter(b => !b.dummy).sort((a, b) => a.y - b.y));
+  if (!G.layout.boxes.has(G.active)) G.active = boxes[0]?.key || null;
   const q = lower(G.query.trim());
 
-  const world = h('div', { class: 'world' }, edgesView(model, lit),
+  const used = new Set();
+  const world = h('div', { class: 'world' },
+    G.layout.grouped && G.layout.bands.map(band => {
+      const el = h('div', { class: `lane ${hue(G.numbers.get(band.root))}`, 'data-lane': band.root, 'aria-hidden': 'true' });
+      Object.assign(el.style, { top: `${band.y}px`, height: `${band.h}px`, width: `${G.layout.width}px` });
+      return el;
+    }),
+    edgesView(model, lit),
     ...(model.nodes.size ? G.layout.heads.map(head => {
-      const el = h('span', { class: 'column-head' }, head.text);
+      const el = h('span', { class: 'column-head' }, t(head.rank));
       el.style.left = `${head.x}px`;
       return el;
     }) : []),
     // Keyboard order follows the columns, then top to bottom.
-    ...[...model.nodes.values()]
-      .sort((a, b) => G.layout.boxes.get(a.id).x - G.layout.boxes.get(b.id).x || G.layout.boxes.get(a.id).y - G.layout.boxes.get(b.id).y)
-      .map(n => nodeView(model, n, G.isolate ? null : lit, q)));
+    ...boxes.map(box => {
+      // Each repeat of a shared node is its own element.
+      const el = used.has(box.id) ? nodeView(model, model.nodes.get(box.id), about(box.id)) : cards.get(box.id);
+      used.add(box.id);
+      return placeNode(el, box, { selected: G.selected === box.id, lit: G.isolate ? null : lit, q });
+    }));
   world.style.width = `${G.layout.width}px`;
   world.style.height = `${G.layout.height}px`;
 
   const tool = (id, label, body, onclick, extra = {}) => h('button', { type: 'button', id, 'data-key': id, title: label, 'aria-label': label, onclick, ...extra }, body);
+  const arrangement = (name, label) => h('button', { type: 'button', id: `arrange-${name}`, 'data-key': `arrange-${name}`, 'aria-pressed': String((name === 'grouped') === lanesMode), onclick: () => arrange(name) }, t(label));
   const canvas = h('div', { class: 'canvas', id: 'canvas', tabindex: '0', role: 'group', 'aria-label': t('canvas'), 'data-key': 'canvas' },
     world,
     !model.nodes.size && h('div', { class: 'empty' }, h('p', {}, t('emptyGraph')), h('p', { class: 'hint' }, t('pool'))),
     h('div', { class: 'canvas-tools' },
       h('button', { type: 'button', class: 'primary', id: 'graph-new', 'data-key': 'graph-new', 'aria-label': t('newRouter'), onclick: () => pickMember(null) },
         icon('plus'), t(narrow ? 'newShort' : 'newRouter')),
-      narrow && tool('show-palette', t('models'), t('models'), () => { G.sheet = 'palette'; render(); }),
+      narrow && tool('show-palette', t('routers'), t('routers'), () => { G.sheet = 'palette'; render(); }),
       narrow && tool('show-inspector', t('details'), inspectorLabel(), () => { G.sheet = 'inspector'; render(); }),
       h('span', { class: 'spacer' }),
       G.selected && tool('isolate', t('isolateHint'), t('isolate'), () => {
@@ -1131,6 +1150,8 @@ function renderGraph() {
         h('span', { id: 'zoom-level' }),
         tool('zoom-in', t('zoomIn'), icon('plus'), () => zoomCentre(1.2)),
         tool('zoom-fit', t('fit'), t('fit'), () => fit(true)))),
+    model.nodes.size > 0 && h('div', { class: 'arrangement', role: 'group', 'aria-label': t('layoutLabel') },
+      arrangement('grouped', 'grouped'), arrangement('combined', 'combined')),
     legend());
   panAndZoom(canvas);
 

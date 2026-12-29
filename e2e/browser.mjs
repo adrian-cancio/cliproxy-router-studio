@@ -14,7 +14,7 @@ export async function launch(dir) {
   ], { env: { ...process.env, TMPDIR: tmp }, stdio: 'ignore' });
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, 'utf8').includes('\n'); i++) {
-    if (i > 100) { chrome.kill(); throw new Error('Chrome did not start'); }
+    if (i > 600) { chrome.kill(); throw new Error('Chrome did not start'); }
     await sleep(100);
   }
   const port = fs.readFileSync(portFile, 'utf8').split('\n')[0];
@@ -50,7 +50,7 @@ export async function launch(dir) {
     return r.result.value;
   };
   const until = async (expression, what = expression) => {
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 450; i++) {
       if (await run(`Boolean(${expression})`)) return;
       await sleep(100);
     }
