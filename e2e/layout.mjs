@@ -80,7 +80,8 @@ export const INSPECT = `(() => {
 /** Runs in the page: what each lane draws as inactive, and how faint it really is. */
 const IDLE = `(() => {
   const short = id => id.split('|')[0];
-  const faint = el => Number(getComputedStyle(el).opacity) < 0.75;
+  // Inactive is faded, or grey when the user switched it off.
+  const faint = el => Number(getComputedStyle(el).opacity) < 0.75 || el.classList.contains('switched-off');
   const world = document.querySelector('.world');
   const lane = key => (key.includes('/') ? Number(key.split('/')[0]) : 0);
   const out = [];
@@ -102,6 +103,53 @@ const IDLE = `(() => {
     if (idle !== faint(el) || idle && getComputedStyle(el).strokeDasharray === 'none') wrong.push(el.dataset.edge);
   }
   return { lanes: out.map(l => ({ nodes: l.nodes.sort(), edges: l.edges.sort() })), wrong };
+})()`;
+
+/** Runs in the page: what each lane shows as switched off by hand, and whether it looks it. */
+const OFF = `(() => {
+  const short = id => id.split('|')[0];
+  const world = document.querySelector('.world');
+  const rgb = text => {
+    const n = text.match(/[\\d.]+/g).map(Number);
+    return text.startsWith('color(') ? n.slice(0, 3).map(v => v * 255) : n.slice(0, 3);
+  };
+  const light = c => [0.2126, 0.7152, 0.0722].reduce((s, k, i) => {
+    const v = c[i] / 255;
+    return s + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+  const probe = document.body.appendChild(document.createElement('i'));
+  probe.style.color = 'var(--muted)';
+  const grey = getComputedStyle(probe).color;
+  probe.remove();
+  const out = [];
+  const at = n => (out[n] ||= { nodes: [], edges: [] });
+  const wrong = [];
+  for (const el of world.querySelectorAll('.node')) {
+    const off = el.classList.contains('switched-off');
+    const lane = el.dataset.box.includes('/') ? Number(el.dataset.box.split('/')[0]) : 0;
+    const box = at(lane);
+    const main = el.querySelector('.node-main');
+    const label = el.querySelector('.node-off');
+    if (off !== !!label || off !== getComputedStyle(main).filter.includes('grayscale')) wrong.push(el.dataset.box + ' label or colour');
+    if (!off) continue;
+    box.nodes.push(short(el.dataset.node));
+    const style = getComputedStyle(el);
+    if (el.querySelector('.node-meta .dot')) wrong.push(el.dataset.box + ' dot');
+    if (style.borderTopStyle !== 'dashed' || style.borderLeftColor !== grey || Number(style.opacity) !== 1) wrong.push(el.dataset.box + ' card ' + style.borderLeftColor + ' ' + style.opacity);
+    for (const part of [el.querySelector('.node-name'), el.querySelector('.node-meta > span:last-child'), label]) {
+      const ratio = contrast(rgb(getComputedStyle(part).color), rgb(style.backgroundColor));
+      if (ratio < 4.5) wrong.push(el.dataset.box + ' contrast ' + ratio.toFixed(2));
+    }
+  }
+  for (const el of world.querySelectorAll('path.edge[data-edge]')) {
+    const box = at(Number(el.dataset.lane));
+    if (!el.classList.contains('switched-off')) continue;
+    const id = el.dataset.edge;
+    box.edges.push(id.startsWith('s:') ? id.slice(2).split('>').map(short).join('>') : 'r:' + id.slice(2).split('|')[0] + '>' + id.split('|')[1]);
+    if (getComputedStyle(el).stroke !== grey || getComputedStyle(el).strokeDasharray === 'none') wrong.push(id);
+  }
+  return { lanes: out.map(l => ({ nodes: l.nodes.sort(), edges: l.edges.sort() })), wrong, words: [...new Set([...world.querySelectorAll('.node-off')].map(e => e.textContent))] };
 })()`;
 
 /** A router under core-router that is inactive: its card, its model, their links; and who serves. */
@@ -178,7 +226,7 @@ export async function layoutChecks({ page, check, shots }) {
     proxy = await start(twoTops);
     await open(1440);
     const lanes = await page.run('[...document.querySelectorAll(".lane")].map(l => l.dataset.lane)');
-    const colours = await page.run(`[...document.querySelectorAll('.world path.edge[data-edge^="e:"]')].map(p => [p.dataset.edge.split('|')[0].slice(2), getComputedStyle(p).stroke])`);
+    const colours = await page.run(`[...document.querySelectorAll('.world path.edge[data-edge^="e:"]:not(.switched-off)')].map(p => [p.dataset.edge.split('|')[0].slice(2), getComputedStyle(p).stroke])`);
     const cards = await page.run(`Object.fromEntries([...document.querySelectorAll('.node.router')].map(n => [n.dataset.router, [getComputedStyle(n).borderLeftColor, n.querySelector('.num.tile').textContent]]))`);
     const shared = await page.run('[...document.querySelectorAll(\'.node[data-node="r:core-router-claude"]\')].map(n => n.querySelector(".node-users").textContent)');
     check('each top router has its own lane; shared nodes are repeated and say who uses them', () => {
@@ -228,6 +276,40 @@ export async function layoutChecks({ page, check, shots }) {
       assert.deepEqual(lanesIdle.lanes, [both(gemini, codexOff, offMain), both(gemini, brokenFb)]);
       assert.deepEqual(lanesIdle.wrong, []);
     });
+    // Switched off by hand reads as off at first sight; "cannot answer" stays red.
+    const offMainOnly = links('r:core-router>core-router-gemini', 'r:core-router>core-router-codex');
+    const byLane = await page.run(OFF);
+    const redHere = await page.run(`[...document.querySelectorAll('.node[data-node="r:core-router-gemini"]')].map(n => [n.dataset.box.split('/')[0], getComputedStyle(n).backgroundColor, getComputedStyle(n.querySelector('.node-meta')).color])`);
+    check('by router: what the user switched off is grey and says off, per lane, and is not the red of cannot answer', () => {
+      assert.deepEqual(byLane.lanes, [both(gemini, codexOff, offMainOnly), { nodes: [], edges: [] }]);
+      assert.deepEqual(byLane.wrong, []);
+      assert.deepEqual(byLane.words, ['off']);
+      assert.equal(redHere.length, 2);
+      assert.notEqual(redHere[0][2], redHere[1][2]);
+    });
+    await open(1440, { lang: 'es', theme: 'dark' });
+    await sleep(300);
+    const darkOff = await page.run(OFF);
+    await page.screen(path.join(shots, 'off-grouped-es-dark.png'));
+    await page.tap('#arrange-combined');
+    await sleep(300);
+    await page.screen(path.join(shots, 'off-combined-es-dark.png'));
+    await open(1440);
+    await page.screen(path.join(shots, 'off-grouped-en-light.png'));
+    check('switched off stays legible in dark, and says so in Spanish', () => {
+      assert.deepEqual(darkOff.lanes, byLane.lanes);
+      assert.deepEqual(darkOff.wrong, []);
+      assert.deepEqual(darkOff.words, ['apagado']);
+    });
+    await page.tap('#arrange-combined');
+    await sleep(300);
+    const together = await page.run(OFF);
+    await page.screen(path.join(shots, 'off-combined-en-light.png'));
+    check('combined: a card a live path shares is not greyed, only the switched-off link and its label', () => {
+      assert.deepEqual(together.lanes, [both(offMainOnly)]);
+      assert.deepEqual(together.wrong, []);
+    });
+    await page.tap('#arrange-grouped');
     await page.tap('#arrange-combined');
     await sleep(250);
     const oneIdle = await page.run(IDLE);

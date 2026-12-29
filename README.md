@@ -31,7 +31,8 @@ Models listed directly by a router have their own row under it, with Disable, En
 
 - **Layout:** *By router* (default) gives each top router its own lane, with shared routers and models repeated and marked `⧉ shared`. *Combined* draws each once. The choice is remembered.
 - **Who connects what:** follow the colour, or read the number where several connections arrive at one card. `Used by` shows the routers that list a shared card; an outlined number means it lists it switched off. Hovering or focusing a card or connection lights its whole path.
-- **Not in use:** what can only be reached through a link that is off or cannot answer is faded and dashed. By router judges each lane on its own; Combined fades only what no enabled router gets to.
+- **Switched off:** what you turned off, and everything reached only through it, is grey, dashed and says `off`.
+- **Not in use:** what can only be reached through a link that cannot answer is faded and dashed. By router judges each lane on its own; Combined marks only what no enabled router gets to.
 - **State** is the line style and a symbol, never only colour: dotted `off`, `✕` cannot answer, `!` provider off, moving dashes `loop`, long dashes `backup`.
 - **Add a member:** drag a model or router onto a router (on touch, by its handle), or use `+` or the `⋯` menu, which work from the keyboard.
 - **Change or remove:** select a router, a connection, a model or a provider; the actions are in the details panel.

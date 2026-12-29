@@ -235,15 +235,19 @@ function walk(edges, id, down, out = { nodes: new Set(), edges: new Set() }) {
   return out;
 }
 
-/** What a request starting at `seeds` can get to: a link that is off, cannot answer or is
-    going away carries nothing. A loop does: requests go round it. */
-function reached(model, seeds) {
+/** A link that is off, cannot answer or is going away carries nothing. A loop does:
+    requests go round it. */
+const carries = e => ['ok', 'serves', 'loop'].includes(e.state);
+const notOff = e => e.state !== 'off';
+
+/** What can be got to from `seeds` over the links that `passes` lets through. */
+function reached(model, seeds, passes) {
   const out = { nodes: new Set(seeds), edges: new Set() };
   const queue = [...seeds];
   while (queue.length) {
     const at = queue.pop();
     for (const e of model.edges) {
-      if (e.from !== at || !['ok', 'serves', 'loop'].includes(e.state)) continue;
+      if (e.from !== at || !passes(e)) continue;
       out.edges.add(e.id);
       if (!out.nodes.has(e.to)) { out.nodes.add(e.to); queue.push(e.to); }
     }
@@ -251,13 +255,17 @@ function reached(model, seeds) {
   return out;
 }
 
-/** What each lane uses. A lane starts at its router; all together start at every router
-    that is on and can answer, or that nothing lists. */
-function liveIn(model, lanes) {
+/** What each lane uses (`live`), and what the user's own switches leave in it (`kept`).
+    A lane starts at its router; all together start at every router that is on and can
+    answer, or that nothing lists. */
+function reachIn(model, lanes) {
   const tops = new Set(rootsOf(model));
   const on = id => !!model.nodes.get(id)?.router?.enabled;
-  return lanes.map(lane => reached(model, lane.root ? [lane.root].filter(on)
-    : [...model.nodes.values()].filter(n => on(n.id) && (n.router.usable || tops.has(n.id))).map(n => n.id)));
+  return lanes.map(lane => {
+    const seeds = lane.root ? [lane.root].filter(on)
+      : [...model.nodes.values()].filter(n => on(n.id) && (n.router.usable || tops.has(n.id))).map(n => n.id);
+    return { live: reached(model, seeds, carries), kept: reached(model, seeds, notOff) };
+  });
 }
 
 /** Everything on a path through a node or a connection. */
@@ -712,7 +720,7 @@ function spotlight(id) {
 }
 
 /** A card, not yet placed: its text decides how tall it has to be. */
-function nodeView(model, n, { users, repeated }) {
+function nodeView(model, n, { users, repeated, off }) {
   const meta = nodeMeta(n);
   const number = G.numbers.get(n.id);
   const main = h('button', {
@@ -728,6 +736,8 @@ function nodeView(model, n, { users, repeated }) {
     onblur: () => spotlight(null),
   }, number ? numberTag(n.id, 'tile') : icon(n.kind), h('span', { class: 'node-text' },
     h('span', { class: 'node-name' }, n.name),
+    // Taken out again in the lanes that still have it on.
+    off && h('span', { class: 'node-off' }, t('offTag')),
     h('span', { class: 'node-meta' }, h('span', { class: 'dot' }), h('span', {}, meta)),
     (users.length > 1 || repeated) && h('span', { class: 'node-users', title: repeated ? t('sharedHint') : undefined },
       h('span', {}, repeated ? `⧉ ${t('shared')}` : t('usedBy')),
@@ -775,11 +785,17 @@ function placeNode(el, box, state) {
   const dim = state.lit && (!state.lit.nodes.has(box.id) || state.lane !== null && String(box.lane) !== state.lane) ? ' dim' : '';
   const match = state.q && lower(el.querySelector('.node-name').textContent).includes(state.q) ? ' match' : '';
   // A card about to be removed keeps the look of a pending change.
-  const idle = !state.live[box.lane].nodes.has(box.id) && !el.classList.contains('pending-removed');
-  el.className += `${classes}${dim}${match}${idle ? ' idle' : ''}`;
+  const leaving = el.classList.contains('pending-removed');
+  const { live, kept } = state.reach[box.lane];
+  const idle = !leaving && !live.nodes.has(box.id);
+  const off = !leaving && !kept.nodes.has(box.id);
+  el.className += `${classes}${dim}${match}${idle ? ' idle' : ''}${off ? ' switched-off' : ''}`;
   el.dataset.box = box.key;
   const main = el.querySelector('.node-main');
-  if (idle) main.setAttribute('aria-label', `${main.getAttribute('aria-label')}. ${t('idle')}`);
+  if (off) el.querySelector('.node-meta .dot').remove();
+  else el.querySelector('.node-off')?.remove();
+  const said = off ? t('offTag') : idle ? t('idle') : '';
+  if (said) main.setAttribute('aria-label', `${main.getAttribute('aria-label')}. ${said}`);
   const tab = G.active === box.key ? '0' : '-1';
   el.querySelector('.node-main').dataset.key = `node:${box.key}`;
   el.querySelectorAll('button').forEach(b => b.setAttribute('tabindex', tab));
@@ -808,11 +824,11 @@ const tagWidth = e => {
   return text ? Math.max(18, Math.ceil([...text].length * 6.2) + 10) : 0;
 };
 
-function edgesView(model, lit, live) {
+function edgesView(model, lit, reach) {
   const marker = name => svg('marker', { id: `arrow-${name}`, viewBox: '0 0 8 8', refX: 7.5, refY: 4, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto' },
     svg('path', { d: 'M0 0 8 4 0 8z', class: `arrow ${name}` }));
   const root = svg('svg', { class: 'edges', width: G.layout.width, height: G.layout.height, 'aria-hidden': 'true' },
-    svg('defs', {}, Array.from({ length: HUES }, (_, i) => marker(`hue-${i}`))));
+    svg('defs', {}, Array.from({ length: HUES }, (_, i) => marker(`hue-${i}`)), marker('off')));
   const marks = [];
   const hits = [];
   // Draw what matters last, so it stays on top.
@@ -824,10 +840,12 @@ function edgesView(model, lit, live) {
     const dim = lit && (!lit.edges.has(e.id) || chosen !== null && String(lane) !== chosen) ? ' dim' : '';
     const number = e.kind === 'member' ? G.numbers.get(e.from) : 0;
     const colour = number ? hue(number) : 'neutral';
-    const idle = e.state !== 'removed' && !live[lane].edges.has(e.id) ? ' idle' : '';
+    const { live, kept } = reach[lane];
+    const off = e.state !== 'removed' && (e.state === 'off' || !kept.nodes.has(e.from)) ? ' switched-off' : '';
+    const idle = `${e.state !== 'removed' && !live.edges.has(e.id) ? ' idle' : ''}${off}`;
     const classes = `edge ${colour} ${e.state}${e.backup ? ' backup' : ''}${e.pending ? ` pending-${e.pending}` : ''}${G.selected === e.id ? ' selected' : ''}${dim}${idle}`;
     if (e.pending || G.selected === e.id) root.append(svg('path', { d: l.d, class: `halo ${G.selected === e.id ? `selected ${colour}` : e.pending}${dim}`, 'data-of': e.id, 'data-lane': lane }));
-    root.append(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-lane': lane, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${colour})` : undefined }));
+    root.append(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-lane': lane, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${off ? 'off' : colour})` : undefined }));
     if (e.kind !== 'member') continue;
     const over = { onpointerenter: ev => { if (ev.pointerType === 'mouse') spotlight(e.id); }, onpointerleave: () => spotlight(null) };
     const text = tagText(e);
@@ -855,7 +873,7 @@ function edgesView(model, lit, live) {
 }
 
 /** One row of the routers panel. */
-function routerRow(c, { parent = null, depth = 0, edge = null, again = false, model }) {
+function routerRow(c, { parent = null, depth = 0, edge = null, again = false, inherited = false, model }) {
   const id = `r:${lower(c.name)}`;
   const r = model.nodes.get(id)?.router;
   const off = edge && !edge.member.enabled;
@@ -878,13 +896,13 @@ function routerRow(c, { parent = null, depth = 0, edge = null, again = false, mo
     type: 'button', class: 'item-menu', 'data-key': `item-menu:${where}`, title: T[lang].routerActions(c.name), 'aria-label': T[lang].routerActions(c.name), 'aria-haspopup': 'menu',
     onclick: e => openMenu(e.currentTarget, c.name, routerActions(c.name, parent)),
   }, icon('more'));
-  const li = h('li', { 'data-item': c.name, 'data-parent': parent || undefined, class: `${G.selected === id ? 'current' : ''}${off ? ' off' : ''}` }, grip, main, menu);
+  const li = h('li', { 'data-item': c.name, 'data-parent': parent || undefined, class: `${G.selected === id ? 'current' : ''}${off || inherited ? ' off' : ''}` }, grip, main, menu);
   li.style.paddingLeft = `${Math.min(depth, 4) * 14}px`;
   return li;
 }
 
 /** A model a router lists directly, with what can be done to that membership. */
-function memberRow(e, { depth, model }) {
+function memberRow(e, { depth, model, inherited }) {
   const m = e.member;
   const several = model.edges.filter(x => x.from === e.from && x.kind === 'member' && x.pending !== 'removed' && lower(x.member.name) === lower(m.name)).length > 1;
   const note = [!m.enabled ? t('offTag') : ['unavailable', 'provider-disabled', 'ignored', 'cannot-answer'].includes(m.status) && statusText(m),
@@ -899,7 +917,7 @@ function memberRow(e, { depth, model }) {
     } },
   ];
   const label = `${e.router} → ${m.name}`;
-  const li = h('li', { 'data-model': m.name, 'data-parent': e.router, class: [G.selected === e.id && 'current', !m.enabled && 'off'].filter(Boolean).join(' ') },
+  const li = h('li', { 'data-model': m.name, 'data-parent': e.router, class: [G.selected === e.id && 'current', (!m.enabled || inherited) && 'off'].filter(Boolean).join(' ') },
     h('span', { class: 'grip blank', 'aria-hidden': 'true' }, icon('grip')),
     h('button', {
       type: 'button', class: 'item-main', 'data-key': `member:${e.id}`, title: m.name,
@@ -921,17 +939,18 @@ function memberRow(e, { depth, model }) {
 function routerTree(model) {
   const rows = [];
   const opened = new Set();
-  const visit = (id, depth, parent, edge, path) => {
+  const visit = (id, depth, parent, edge, path, inherited = false) => {
     const n = model.nodes.get(id);
     if (!n?.router) return;
     const again = opened.has(id) || path.has(id);
-    rows.push(routerRow({ name: n.name }, { parent, depth, edge, again, model }));
+    rows.push(routerRow({ name: n.name }, { parent, depth, edge, again, inherited, model }));
+    const off = inherited || !!edge && !edge.member.enabled;
     if (again) return;
     opened.add(id);
     for (const e of model.edges) {
       if (e.from !== id || e.kind !== 'member' || e.pending === 'removed') continue;
-      if (e.member.router) visit(e.to, depth + 1, n.name, e, new Set([...path, id]));
-      else rows.push(memberRow(e, { depth: depth + 1, model }));
+      if (e.member.router) visit(e.to, depth + 1, n.name, e, new Set([...path, id]), off);
+      else rows.push(memberRow(e, { depth: depth + 1, model, inherited: off }));
     }
   };
   rootsOf(model).forEach(id => visit(id, 0, null, null, new Set()));
@@ -1134,7 +1153,7 @@ function legend() {
   const row = (cls, text) => h('li', {}, svg('svg', { viewBox: '0 0 34 10', class: 'swatch', 'aria-hidden': 'true' },
     cls.includes('pending') ? svg('path', { d: 'M2 5h30', class: 'halo added' }) : null, svg('path', { d: 'M2 5h30', class: `edge ${cls}` })), text);
   const box = h('details', { class: 'legend', open: G.legend }, h('summary', {}, t('legend')), h('p', {}, t('colourHint')), h('ul', {},
-    row('ok', t('lReady')), row('ok backup', t('lBackup')), row('off', t('lOff')), row('broken', t('lBroken')),
+    row('ok', t('lReady')), row('ok backup', t('lBackup')), row('off idle switched-off', t('lOff')), row('broken', t('lBroken')),
     row('warn', t('lWarn')), row('loop', t('lLoop')), row('ok idle', t('lIdle')), row('ok pending-added', t('lPending'))));
   box.addEventListener('toggle', () => { G.legend = box.open; });
   return box;
@@ -1173,9 +1192,11 @@ function renderGraph() {
   const lanes = lanesOf(model, lanesMode);
   const times = new Map();
   for (const lane of lanes) for (const id of lane.nodes) times.set(id, (times.get(id) || 0) + 1);
+  const reach = reachIn(full, lanes);
+  const offAnywhere = id => lanes.some((lane, i) => lane.nodes.includes(id) && !reach[i].kept.nodes.has(id));
   const about = id => {
     const n = model.nodes.get(id);
-    return { users: n.kind === 'provider' ? [] : usersOf(full, id), repeated: n.kind !== 'provider' && times.get(id) > 1 };
+    return { users: n.kind === 'provider' ? [] : usersOf(full, id), repeated: n.kind !== 'provider' && times.get(id) > 1, off: offAnywhere(id) };
   };
   const cards = new Map([...model.nodes].map(([id, n]) => [id, nodeView(model, n, about(id))]));
   const space = narrow ? SPACE.narrow : SPACE.wide;
@@ -1185,14 +1206,13 @@ function renderGraph() {
   const q = lower(G.query.trim());
 
   const used = new Set();
-  const live = liveIn(full, lanes);
   const world = h('div', { class: 'world' },
     G.layout.grouped && G.layout.bands.map(band => {
       const el = h('div', { class: `lane ${hue(G.numbers.get(band.root))}`, 'data-lane': band.root, 'aria-hidden': 'true' });
       Object.assign(el.style, { top: `${band.y}px`, height: `${band.h}px`, width: `${G.layout.width}px` });
       return el;
     }),
-    edgesView(model, lit, live),
+    edgesView(model, lit, reach),
     ...(model.nodes.size ? G.layout.heads.map(head => {
       const el = h('span', { class: 'column-head' }, t(head.rank));
       el.style.left = `${head.x}px`;
@@ -1203,7 +1223,7 @@ function renderGraph() {
       // Each repeat of a shared node is its own element.
       const el = used.has(box.id) ? nodeView(model, model.nodes.get(box.id), about(box.id)) : cards.get(box.id);
       used.add(box.id);
-      return placeNode(el, box, { selected: G.selected === box.id, lit: G.isolate ? null : lit, lane: laneOf(G.selected), q, live });
+      return placeNode(el, box, { selected: G.selected === box.id, lit: G.isolate ? null : lit, lane: laneOf(G.selected), q, reach });
     }));
   world.style.width = `${G.layout.width}px`;
   world.style.height = `${G.layout.height}px`;
