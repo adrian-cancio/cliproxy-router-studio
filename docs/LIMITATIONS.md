@@ -19,7 +19,7 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 - **Session affinity does not pin a pool member.** Two requests with the same `x-session-id` still alternated (observed). It binds sessions to credentials.
 - **No jump from one router to another on failure**, other than the priority tiers above or listing a router as a member of another.
 - **No per-member or per-router off switch.** Disabling comments the entry out (`# ` for a member, `#~ ` for a whole router). A provider group does have `disabled: true`.
-- **No cycle protection.** A router that reaches itself sends requests to itself until they fail; a two-router loop took about 30 seconds and hundreds of internal requests to answer 500 (observed). Router Studio warns before you apply one.
+- **No cycle protection.** A router that reaches itself sends requests to itself until they fail; a two-router loop took about 30 seconds and more than 17,000 internal requests to answer 500 (observed). Router Studio warns before you apply one.
 
 ## Behaviour worth knowing
 
