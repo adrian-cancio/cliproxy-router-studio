@@ -161,7 +161,7 @@ Plugin ABI v1, plugin id `router-studio`. Unless a row says otherwise, the check
 | --- | --- |
 | Linux x86-64 (glibc) | Full browser and save tests on CLIProxyAPI (Go) 8.1.40 and cliproxy-rs 0.4.8. |
 | Windows x86-64 | Loads and answers over the plugin ABI on Windows (CI); also inside the official 8.1.40 Windows binary under Wine. |
-| Windows arm64 | Cross-built, with the format, architecture and exported entry point checked; **never run**. |
+| Windows arm64 | v0.3.4 loads and answers over the plugin ABI on Windows arm64 (CI); **not tried inside a proxy**. |
 | Linux arm64 (glibc) | Loads and answers over the plugin ABI on arm64 (CI); **not tried inside a proxy**. |
 | macOS x86-64, arm64 | Loads and answers over the plugin ABI on macOS (CI); **not tried inside a proxy**. |
 
