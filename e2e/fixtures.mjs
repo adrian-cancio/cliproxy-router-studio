@@ -6,6 +6,7 @@ import path from 'node:path';
 import { CLIENT_KEY, CONFIG, DIR, PORT, ROOT, sleep, start } from './harness.mjs';
 
 const compat = { kind: 'compat', group: 0 };
+const login = (channel) => ({ kind: 'oauth', channel });
 const off = (router, model) => ({ op: 'set_member', list: compat, router, model, enabled: false });
 const on = (router, model) => ({ op: 'set_member', list: compat, router, model, enabled: true });
 const steps = [
@@ -25,6 +26,14 @@ const steps = [
   ['enable last', [on('core-router-fb', 'grok-4.7')]],
   ['enable middle', [on('core-router-fb', 'core-router-gemini')]],
   ['enable other', [on('core-router-fb', 'core-router-codex')]],
+  ['replace in place', [{ op: 'replace_member', list: compat, router: 'core-router-fb', model: 'grok-4.7', to_list: compat, to: 'grok-4.8' }]],
+  ['replace across lists', [{ op: 'replace_member', list: login('codex'), router: 'core-router-codex', model: 'gpt-5.5', to_list: compat, to: 'grok-4.7' }]],
+  ['empty a router', [{ op: 'remove_member', list: login('claude'), router: 'brain', model: 'claude-opus-5' }]],
+  ['empty an inline list', [{ op: 'remove_member', list: login('antigravity'), router: 'core-router-gemini', model: 'gemini-3-pro' }]],
+  ['unrelated save 3', [{ op: 'set_group', group: 1, priority: 3 }]],
+  ['rename an empty router', [{ op: 'rename_router', router: 'brain', to: 'claude-pool', references: [0] }]],
+  ['fill it again', [{ op: 'add_member', list: login('claude'), router: 'claude-pool', model: 'claude-sonnet-5' }]],
+  ['delete an empty router', [{ op: 'delete_router', router: 'core-router-gemini', drop_references: [0] }]],
 ];
 const comments = (t) => t.split('\n').filter((l) => l.includes('#')).map((l) => l.slice(l.indexOf('#')).trim()).sort();
 const lines = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');

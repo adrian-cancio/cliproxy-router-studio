@@ -19,6 +19,10 @@ Object.assign(T.en, {
   makeGroup: 'Create the routing group', makeGroupHint: 'It is staged with this change, to review or discard.',
   missing: list => `Still missing: ${list}.`, needName: 'a name', needMember: 'a member', needRouter: 'a router', needWhere: 'where to save it',
   badName: 'A name has at most 200 bytes and no control characters.',
+  replaceTitle: (old, r) => `Replace ${old} in ${r}`, replaceHint: 'One change: the new model takes its place, switched on or off as it was.',
+  replaced: (old, to, r) => `Staged: ${to} instead of ${old} in ${r}. Nothing is saved until you apply.`,
+  channelTaken: (r, old, channel) => `${r} already uses ${old} from the ${channel} login, and a login alias holds one model per login. Replace it, or keep both by storing this one in a routing group.`,
+  replaceInstead: old => `Replace ${old} instead`,
   stagedNested: (n, p) => `Staged: router ${n} inside ${p}. Nothing is saved until you apply.`,
 });
 Object.assign(T.es, {
@@ -38,6 +42,10 @@ Object.assign(T.es, {
   makeGroup: 'Crear el grupo de enrutado', makeGroupHint: 'Queda pendiente junto con este cambio, para revisarlo o descartarlo.',
   missing: list => `Falta: ${list}.`, needName: 'un nombre', needMember: 'un miembro', needRouter: 'un router', needWhere: 'dónde guardarlo',
   badName: 'Un nombre tiene como mucho 200 bytes y ningún carácter de control.',
+  replaceTitle: (old, r) => `Sustituir ${old} en ${r}`, replaceHint: 'Un solo cambio: el modelo nuevo ocupa su lugar, encendido o apagado como estaba.',
+  replaced: (old, to, r) => `Pendiente: ${to} en lugar de ${old} en ${r}. No se guarda nada hasta aplicar.`,
+  channelTaken: (r, old, channel) => `${r} ya usa ${old} de la cuenta ${channel}, y un alias de cuenta admite un solo modelo por cuenta. Sustitúyelo, o ten los dos guardando este en un grupo de enrutado.`,
+  replaceInstead: old => `Sustituir ${old}`,
   stagedNested: (n, p) => `Pendiente: el router ${n} dentro de ${p}. No se guarda nada hasta aplicar.`,
 });
 
@@ -76,7 +84,99 @@ function plannedGroup() {
 const couldGroup = (router, model) => !routingLists().length && lower(router) !== lower(model)
   && !routerNamed(router)?.members.some(m => lower(m.name) === lower(model))
   && preview.view.available.some(a => a.name === model);
-const canHold = (router, model) => !!listsFor(router, model).length || couldGroup(router, model);
+const canHold = (router, model) => !!listsFor(router, model).length || couldGroup(router, model) || !!heldBy(router, model);
+
+/** The member in the one place a login channel has in `router`, when `model` is from it too. */
+function heldBy(router, model) {
+  const mine = routerNamed(router)?.members || [];
+  if (mine.some(m => lower(m.name) === lower(model))) return null;
+  return mine.find(m => m.enabled && m.list.kind === 'oauth' && choices(m.list, router).some(c => c.name === model)) || null;
+}
+
+/** A name a routing group lists that nothing defines: giving it members makes it a router. */
+const undefinedName = m => !m.router && m.list.kind === 'compat' && !m.sources.length && !!groupOf(m.list)?.points_here;
+
+/** Why `model` cannot join the login alias, with the way to put it in the old one's place. */
+function heldNote(router, replace) {
+  let held = null;
+  const why = h('p');
+  const button = h('button', { type: 'button', id: 'replace-instead', onclick: () => replace(held) });
+  const box = h('div', { id: 'channel-taken', class: 'need-group', hidden: true }, why, button);
+  return {
+    box,
+    show(member) {
+      held = member;
+      box.hidden = !member;
+      if (!member) return;
+      why.textContent = T[lang].channelTaken(router, member.name, member.list.channel);
+      button.textContent = T[lang].replaceInstead(member.name);
+    },
+  };
+}
+
+async function offerReplace(router, member, model) {
+  let chosen = false;
+  const note = heldNote(router, () => { chosen = true; $('cancel').click(); });
+  note.show(member);
+  await dialog(`${model} → ${router}`, [note.box], t('ok'));
+  if (chosen) await replaceMember(router, member, model);
+}
+
+/** A routing group could hold `to` here, and there is none yet. */
+const groupWouldHold = to => !routingLists().length && preview.view.available.some(a => a.name === to);
+
+/** The lists that could hold `to` in the place of member `old`, the planned group included. */
+function listsReplacing(router, old, to, planned = null) {
+  const valid = listsNow(router, old, to);
+  return !valid.length && planned && groupWouldHold(to) ? [planned] : valid;
+}
+
+function listsNow(router, old, to) {
+  const others = (routerNamed(router)?.members || []).filter(x => x !== old);
+  return destinations().filter(list => {
+    const same = listId(list) === listId(old.list);
+    if (same && lower(to) === lower(old.name)) return false;
+    const here = others.filter(x => listId(x.list) === listId(list));
+    if (here.some(x => lower(x.name) === lower(to))) return false;
+    if (!same && list.kind === 'oauth' && here.some(x => x.enabled)) return false;
+    return choices(list, router).some(c => c.name === to);
+  });
+}
+
+/** Another model in a member's place, staged as one change. */
+async function replaceMember(router, old, preferred = '') {
+  const items = candidates().filter(c => lower(c.name) !== lower(router) && lower(c.name) !== lower(old.name)
+    && (listsNow(router, old, c.name).length || groupWouldHold(c.name)));
+  const list = searchList(items, candidateRow);
+  const where = h('select', { id: 'where' });
+  const warn = h('p', { class: 'alert', id: 'loop-warning', hidden: true });
+  const update = () => {
+    const item = list.value();
+    const valid = item ? listsReplacing(router, old, item.name, offer.plan()) : [];
+    // Within the same login channel unless that cannot hold it.
+    fillLists(where, valid, valid.find(l => listId(l) === listId(old.list)));
+    offer.show(!!item && !valid.length && groupWouldHold(item.name), item?.router);
+    const loops = !!item && wouldLoop(router, item.name);
+    warn.hidden = !loops;
+    warn.textContent = loops ? T[lang].loopText(item.name, router) : '';
+  };
+  const offer = groupOffer(update);
+  list.onchange(update);
+  list.fill();
+  if (preferred) list.choose(items.find(c => c.name === preferred));
+  const yes = await dialog(T[lang].replaceTitle(old.name, router), [h('p', { class: 'hint' }, t('replaceHint')), ...list.nodes, h('label', {}, t('storedIn'), where), offer.box, warn], t('replace'),
+    () => stillMissing([!list.value() && 'needMember', !where.value && 'needWhere']));
+  if (!yes) return;
+  const to = list.value().name;
+  const toList = JSON.parse(where.value);
+  if (!await loopAccepted(router, to)) return;
+  if (G.selected?.startsWith('e:')) G.selected = `r:${lower(router)}`;
+  G.sheet = null;
+  const { planned, ...plain } = toList;
+  const change = { op: 'replace_member', list: old.list, router, model: old.name, to_list: plain, to };
+  await stage(planned ? [{ op: 'create_group', name: planned, base_url: routingUrl() }, change] : change,
+    () => T[lang].replaced(old.name, to, router));
+}
 /** The lists that can take `model` in `router`, the planned group included. */
 function listsWith(router, model, planned) {
   const valid = listsFor(router, model);
@@ -196,7 +296,7 @@ function routerActions(name, parent) {
     { id: 'existing', label: t('menuExisting'), run: () => addExisting(r.name) },
     { id: 'into', label: t('menuInto'), run: () => addName(r.name, true) },
     { id: 'rename', label: t('menuRename'), run: () => renameRouter(r.name) },
-    { id: 'toggle', label: r.enabled ? t('disable') : t('enable'), run: () => stage({ op: 'set_router', router: r.name, enabled: !r.enabled }) },
+    r.members.length > 0 && { id: 'toggle', label: r.enabled ? t('disable') : t('enable'), run: () => stage({ op: 'set_router', router: r.name, enabled: !r.enabled }) },
     inParent?.length && {
       id: 'leave', label: T[lang].menuLeave(parent),
       run: () => stage(inParent.map(m => ({ op: 'remove_member', list: m.list, router: routerNamed(parent).name, model: m.name }))),

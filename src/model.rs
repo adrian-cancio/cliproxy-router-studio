@@ -59,7 +59,7 @@ pub struct Member {
     /// The member names another router through this proxy.
     pub router: bool,
     /// Why a `cannot-answer` member cannot: `router-off`, `provider-off`,
-    /// `no-provider`, `loop` or `mixed`.
+    /// `no-provider`, `loop`, `empty` or `mixed`.
     pub reason: &'static str,
     pub priority: i64,
     pub sources: Vec<String>,
@@ -74,6 +74,8 @@ pub struct Router {
     pub reason: &'static str,
     pub in_cycle: bool,
     pub members: Vec<Member>,
+    /// For a router with no members: the list its name is kept in.
+    pub home: Option<ListRef>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -353,12 +355,14 @@ fn blocked(
             })
             .collect();
         match (causes.len(), causes.first()) {
+            (0, _) if router.members.is_empty() => "empty",
             (0, _) => "router-off",
             (1, Some(only)) => match *only {
                 "router-off" => "router-off",
                 "provider-off" => "provider-off",
                 "no-provider" => "no-provider",
                 "loop" => "loop",
+                "empty" => "empty",
                 _ => "mixed",
             },
             _ => "mixed",
@@ -366,6 +370,53 @@ fn blocked(
     };
     known.insert(name.to_owned(), reason);
     reason
+}
+
+/// Routers whose members were all removed, by the comments that keep their names.
+/// A comment left behind never turns a listed name or a real model into one.
+fn emptied(
+    text: &Text,
+    root: &Node,
+    groups: &[Group],
+    inventory: &Inventory,
+    lists: &[(ListRef, Vec<config::Entry>)],
+) -> BTreeMap<String, (String, Option<ListRef>)> {
+    let mut out = BTreeMap::new();
+    let markers = config::markers(text);
+    if markers.is_empty() {
+        return out;
+    }
+    // A login also lists the aliases it was given, so where its channel has a
+    // catalog only the catalog says which names are real models.
+    let real = Inventory {
+        files: inventory
+            .files
+            .iter()
+            .filter(|f| {
+                inventory
+                    .catalogs
+                    .get(&f.provider)
+                    .is_none_or(Vec::is_empty)
+            })
+            .cloned()
+            .collect(),
+        catalogs: inventory.catalogs.clone(),
+    };
+    let real = sources(root, groups, &real, &BTreeSet::new());
+    let in_catalog = |name: &str| {
+        let mut all = inventory.catalogs.values().flatten();
+        all.any(|m| m.eq_ignore_ascii_case(name))
+    };
+    for (name, at) in markers {
+        let key = name.to_lowercase();
+        let listed = lists
+            .iter()
+            .any(|(_, entries)| entries.iter().any(|e| e.alias.to_lowercase() == key));
+        if !listed && real.state(&name).is_none() && !in_catalog(&name) {
+            out.insert(key, (name, config::holder(text, root, at)));
+        }
+    }
+    out
 }
 
 pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<View, String> {
@@ -396,6 +447,8 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
         lists.push((list, entries));
     }
     names.extend(count.into_iter().filter(|(_, n)| *n > 1).map(|(k, _)| k));
+    let empty = emptied(text, &root, &groups, inventory, &lists);
+    names.extend(empty.keys().cloned());
     let sources = sources(&root, &groups, inventory, &names);
 
     let mut raw: Vec<Raw> = Vec::new();
@@ -458,6 +511,16 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
                 sources: labels,
             });
         }
+    }
+
+    let mut homes = BTreeMap::new();
+    for (key, (name, home)) in empty {
+        index.insert(key.clone(), raw.len());
+        raw.push(Raw {
+            name,
+            members: Vec::new(),
+        });
+        homes.insert(key, home);
     }
 
     // A router is live when some list the proxy reads gives it an enabled entry:
@@ -567,7 +630,8 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
         .map(|r| {
             let key = r.name.to_lowercase();
             let in_cycle = reaches(&key, &key, &graph, &mut BTreeSet::new());
-            let enabled = r.members.iter().any(|m| m.enabled);
+            // Nobody switched an empty router off: it has nothing to switch.
+            let enabled = r.members.is_empty() || r.members.iter().any(|m| m.enabled);
             let count = r
                 .members
                 .iter()
@@ -576,7 +640,9 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
             if in_cycle {
                 warn("cycle", &r.name, "");
             }
-            if !enabled {
+            if r.members.is_empty() {
+                warn("empty", &r.name, "");
+            } else if !enabled {
                 warn("router-disabled", &r.name, "");
             } else if count == 0 {
                 warn("no-usable", &r.name, "");
@@ -609,6 +675,7 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
                 reason: reasons.get(&key).copied().unwrap_or_default(),
                 enabled,
                 in_cycle,
+                home: homes.remove(&key).flatten(),
                 name: r.name,
                 members: r.members,
             }

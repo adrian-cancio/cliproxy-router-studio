@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 pub const COMPAT: [&str; 2] = ["api-keys", "openai-compatibility"];
 pub const OAUTH: [&str; 2] = ["oauth", "model-alias"];
+/// The comment that keeps a router's name once its last member is removed.
+pub const EMPTY: &str = "# router-studio empty router: ";
 
 /// A native list of `{name, alias}` entries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +175,24 @@ fn commented_entry(lines: &[String], at: usize, limit: usize) -> Option<Entry> {
         body.pop();
     }
     None
+}
+
+/// The names kept by [`EMPTY`] comments, with the line of each.
+pub fn markers(text: &Text) -> Vec<(String, usize)> {
+    text.lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| Some((l.trim_start().strip_prefix(EMPTY)?.trim_end().to_owned(), i)))
+        .filter(|(name, _)| !name.is_empty())
+        .collect()
+}
+
+/// The list whose lines include line `at`.
+pub fn holder(text: &Text, root: &Node, at: usize) -> Option<ListRef> {
+    lists(root).into_iter().find(|list| {
+        slot(root, list)
+            .is_some_and(|(key, value)| at > key.line && at < list_end(text, key, value))
+    })
 }
 
 /// Every entry of `list` in file order, commented ones included.

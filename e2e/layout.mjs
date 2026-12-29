@@ -80,8 +80,10 @@ export const INSPECT = `(() => {
 /** Runs in the page: what each lane draws as inactive, and how faint it really is. */
 const IDLE = `(() => {
   const short = id => id.split('|')[0];
-  // Inactive is faded, or grey when the user switched it off.
+  // Inactive is faded, or grey when the user switched it off. A card that fails for a
+  // reason is neither: its text says why.
   const faint = el => Number(getComputedStyle(el).opacity) < 0.75 || el.classList.contains('switched-off');
+  const fails = el => !el.classList.contains('switched-off') && ['state-dead', 'state-blocked', 'state-loop'].some(c => el.classList.contains(c));
   const world = document.querySelector('.world');
   const lane = key => (key.includes('/') ? Number(key.split('/')[0]) : 0);
   const out = [];
@@ -92,7 +94,7 @@ const IDLE = `(() => {
     const box = at(lane(el.dataset.box));
     if (idle) box.nodes.push(short(el.dataset.node));
     // Seen as well as named: fainter, and not by colour.
-    if (idle !== faint(el) || idle && getComputedStyle(el).borderTopStyle !== 'dashed') wrong.push(el.dataset.box);
+    if ((idle && !fails(el)) !== faint(el) || idle && getComputedStyle(el).borderTopStyle !== 'dashed') wrong.push(el.dataset.box);
   }
   for (const el of world.querySelectorAll('path.edge[data-edge]')) {
     const idle = el.classList.contains('idle');
@@ -294,8 +296,36 @@ export async function layoutChecks({ page, check, shots }) {
     await page.tap('#arrange-combined');
     await sleep(300);
     await page.screen(path.join(shots, 'off-combined-es-dark.png'));
+    const reasons = () => page.run(`(() => {
+      const rgb = text => { const n = text.match(/[\\d.]+/g).map(Number); return text.startsWith('color(') ? n.slice(0, 3).map(v => v * 255) : n.slice(0, 3); };
+      const light = c => [0.2126, 0.7152, 0.0722].reduce((s, k, i) => { const v = c[i] / 255; return s + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+      const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+      const cards = [...document.querySelectorAll('.world .node.idle:not(.switched-off):not(.state-ok)')];
+      const probe = document.body.appendChild(document.createElement('i'));
+      probe.style.color = 'var(--muted)';
+      const grey = getComputedStyle(probe).color;
+      probe.remove();
+      const tiles = [...document.querySelectorAll('#palette li[data-item]')].filter(li => li.querySelector('.num')).map(li => [li.classList.contains('off'), getComputedStyle(li.querySelector('.num')).backgroundColor === grey]);
+      return {
+        cards: cards.length,
+        weak: cards.flatMap(el => [el.querySelector('.node-name'), el.querySelector('.node-meta > span:last-child')]
+          .map(part => [el.dataset.box, Number(getComputedStyle(el).opacity) * (contrast(rgb(getComputedStyle(part).color), rgb(getComputedStyle(el).backgroundColor)) >= 4.5 ? 1 : 0)])
+          .filter(([, ok]) => ok !== 1).map(([box]) => box)),
+        tiles: [tiles.filter(t => t[0]).length, tiles.every(t => t[0] === t[1])],
+      };
+    })()`);
+    const darkReasons = await reasons();
     await open(1440);
+    await sleep(300);
+    const lightReasons = await reasons();
     await page.screen(path.join(shots, 'off-grouped-en-light.png'));
+    check('cards that cannot answer keep readable text, and switched-off routers have a grey number in the tree', () => {
+      for (const found of [darkReasons, lightReasons]) {
+        assert.ok(found.cards >= 2, String(found.cards));
+        assert.deepEqual(found.weak, []);
+        assert.ok(found.tiles[0] >= 2 && found.tiles[1], JSON.stringify(found.tiles));
+      }
+    });
     check('switched off stays legible in dark, and says so in Spanish', () => {
       assert.deepEqual(darkOff.lanes, byLane.lanes);
       assert.deepEqual(darkOff.wrong, []);

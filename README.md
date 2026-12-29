@@ -23,7 +23,9 @@ The panel on the left lists your routers, each with what is inside it. The `⋯`
 | Put this router inside another… | The same from the other end; a loop needs a confirmation. |
 | Rename, Disable, Delete, Remove from parent | As named. |
 
-Models listed directly by a router have their own row under it, with Disable, Enable and Remove.
+Models listed directly by a router have their own row under it, with Disable, Enable, Replace and Remove.
+
+**Replace…** puts another model in a member's place as one change, switched on or off as it was. It is the way to change the model of a login alias, which holds one per login. Removing a router's last member leaves the router empty, ready to take members again; a name that routers list but nothing defines can be given members too.
 
 A dialog's button stays off until nothing is missing, and it says what still is. A router that holds other routers is stored in a routing group (a provider group that calls this proxy); if there is none yet, the dialog explains it and stages its creation with your change. A group's priority and Disable are under Advanced on its card, with the routers disabling it would stop.
 
@@ -45,7 +47,7 @@ Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for what native routing can and 
 
 ## Compatibility
 
-Plugin ABI v1, plugin id `router-studio`. 0.3.1 is tested on Linux x86-64 with cliproxy-rs 0.4.8 and headless Chrome. CLIProxyAPI (Go) 8.0.35 was tested with 0.1.0 only. Other platforms and browsers are untested.
+Plugin ABI v1, plugin id `router-studio`. 0.3.2 is tested on Linux x86-64 with cliproxy-rs 0.4.8 and headless Chrome. CLIProxyAPI (Go) 8.0.35 was tested with 0.1.0 only. Other platforms and browsers are untested.
 
 ## Build
 
@@ -81,9 +83,9 @@ The page itself is public and contains no data; everything it reads needs the ma
 
 ## Upgrade
 
-On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0, v0.2.0 to v0.3.0 and v0.3.0 to v0.3.1, with fake data). Plugins are picked up by file name, and the highest version wins, also over an unversioned `router-studio.so`.
+On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0, v0.2.0 to v0.3.0, v0.3.0 to v0.3.1 and v0.3.1 to v0.3.2, with fake data). Plugins are picked up by file name, and the highest version wins, also over an unversioned `router-studio.so`.
 
-1. Copy the new library next to the old one as `router-studio-v0.3.1.so`. Do not overwrite a loaded file. Nothing changes yet.
+1. Copy the new library next to the old one as `router-studio-v0.3.2.so`. Do not overwrite a loaded file. Nothing changes yet.
 2. Switch the plugin off and on again; the config ends up byte for byte as before. Models keep being routed, only the editor is briefly unavailable.
 
    ```sh
@@ -93,7 +95,7 @@ On cliproxy-rs 0.4.8 no restart is needed (observed with v0.1.0 to v0.2.0, v0.2.
    done
    ```
 
-3. `GET /v0/management/plugins` should report version `0.3.1`; reload the page.
+3. `GET /v0/management/plugins` should report version `0.3.2`; reload the page.
 
 Any other real change to the config also triggers the switch (`touch` does not). To roll back, delete the new file and repeat step 2. Setting `store-version` to the old version is not enough while the newer file is there. This was not tested on the Go CLIProxyAPI.
 

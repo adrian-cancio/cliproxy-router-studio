@@ -11,7 +11,7 @@ const T = {
     strategy: 'Strategy', affinity: 'Session affinity', yes: 'on', no: 'off',
     newWarnings: 'These changes add warnings:', warnings: 'Warnings', noWarnings: 'No problems found.',
     newRouter: 'New router', addMember: 'Add member', members: 'members', name: 'Name', where: 'Stored in', model: 'Model', add: 'Add', create: 'Create',
-    rename: 'Rename', remove: 'Remove', del: 'Delete', enable: 'Enable', disable: 'Disable', cancel: 'Cancel', ok: 'OK',
+    rename: 'Rename', remove: 'Remove', replace: 'Replace', replaceMore: 'Replace…', emptyRouter: 'empty · cannot answer', defineIt: 'Add members to it', del: 'Delete', enable: 'Enable', disable: 'Disable', cancel: 'Cancel', ok: 'OK',
     group: 'group', login: 'login alias', priority: 'Priority', set: 'Set', disabledGroup: 'disabled', pointsHere: 'calls this proxy', external: 'upstream',
     advanced: 'Advanced', priorityMatters: 'Priority only matters with two or more groups.', stops: n => `Disabling this group switches off: ${n}.`, stopsNothing: 'Disabling this group switches off no router.',
     priorityHint: 'Higher priority groups are tried first. Two groups that call this proxy and use the same router name give a fallback order.',
@@ -31,12 +31,13 @@ const T = {
     delTitle: n => `Delete router “${n}”?`, renameTitle: n => `Rename “${n}”`,
     renameHint: 'Clients that ask for the old name stop working. Routers that use it are updated.',
     st: { ok: 'ready', router: 'router', upstream: 'upstream model', unavailable: 'no provider offers it', 'provider-disabled': 'provider disabled', disabled: 'disabled', ignored: 'ignored by the proxy', 'cannot-answer': 'cannot answer' },
-    why: { 'router-off': 'that router is switched off', 'provider-off': 'its accounts or providers are disabled', 'no-provider': 'no provider offers its models', loop: 'it only loops back to itself', mixed: 'its members are unavailable for different reasons' },
+    why: { empty: 'there is no model behind it', 'router-off': 'that router is switched off', 'provider-off': 'its accounts or providers are disabled', 'no-provider': 'no provider offers its models', loop: 'it only loops back to itself', mixed: 'its members are unavailable for different reasons' },
     routerOff: 'disabled', cycleBadge: 'cycle', usable: (n, of) => `${n} of ${of} usable`,
     w: {
       cycle: r => `${r}: calls itself through other routers (loop). One request can flood the proxy with calls to itself.`,
       'router-disabled': r => `${r}: disabled.`,
       'no-usable': r => `${r}: no member can work.`,
+      empty: r => `${r}: empty, so requests for it fail until you add a member. A comment in the config keeps its name.`,
       single: r => `${r}: only one usable member, so there is nothing to rotate to.`,
       unavailable: (r, m) => `${r} → ${m}: no enabled provider offers this model.`,
       'provider-disabled': (r, m) => `${r} → ${m}: its provider or group is disabled.`,
@@ -58,7 +59,7 @@ const T = {
     strategy: 'Estrategia', affinity: 'Afinidad de sesión', yes: 'activada', no: 'desactivada',
     newWarnings: 'Estos cambios añaden avisos:', warnings: 'Avisos', noWarnings: 'No se han encontrado problemas.',
     newRouter: 'Nuevo router', addMember: 'Añadir miembro', members: 'miembros', name: 'Nombre', where: 'Se guarda en', model: 'Modelo', add: 'Añadir', create: 'Crear',
-    rename: 'Renombrar', remove: 'Quitar', del: 'Borrar', enable: 'Activar', disable: 'Desactivar', cancel: 'Cancelar', ok: 'Aceptar',
+    rename: 'Renombrar', remove: 'Quitar', replace: 'Sustituir', replaceMore: 'Sustituir…', emptyRouter: 'vacío · no puede responder', defineIt: 'Añadirle miembros', del: 'Borrar', enable: 'Activar', disable: 'Desactivar', cancel: 'Cancelar', ok: 'Aceptar',
     group: 'grupo', login: 'alias de cuenta', priority: 'Prioridad', set: 'Fijar', disabledGroup: 'desactivado', pointsHere: 'llama a este proxy', external: 'externo',
     advanced: 'Avanzado', priorityMatters: 'La prioridad solo importa con dos o más grupos.', stops: n => `Desactivar este grupo apaga: ${n}.`, stopsNothing: 'Desactivar este grupo no apaga ningún router.',
     priorityHint: 'Los grupos con más prioridad se prueban primero. Dos grupos que llaman a este proxy y usan el mismo nombre de router dan un orden de reserva.',
@@ -78,12 +79,13 @@ const T = {
     delTitle: n => `¿Borrar el router «${n}»?`, renameTitle: n => `Renombrar «${n}»`,
     renameHint: 'Los clientes que pidan el nombre antiguo dejarán de funcionar. Los routers que lo usan se actualizan.',
     st: { ok: 'listo', router: 'router', upstream: 'modelo externo', unavailable: 'ningún proveedor lo ofrece', 'provider-disabled': 'proveedor desactivado', disabled: 'desactivado', ignored: 'el proxy lo ignora', 'cannot-answer': 'no puede responder' },
-    why: { 'router-off': 'ese router está desactivado', 'provider-off': 'sus cuentas o proveedores están desactivados', 'no-provider': 'ningún proveedor ofrece sus modelos', loop: 'solo vuelve a sí mismo en bucle', mixed: 'sus miembros no están disponibles por motivos distintos' },
+    why: { empty: 'no hay ningún modelo detrás', 'router-off': 'ese router está desactivado', 'provider-off': 'sus cuentas o proveedores están desactivados', 'no-provider': 'ningún proveedor ofrece sus modelos', loop: 'solo vuelve a sí mismo en bucle', mixed: 'sus miembros no están disponibles por motivos distintos' },
     routerOff: 'desactivado', cycleBadge: 'ciclo', usable: (n, of) => `${n} de ${of} ${n === 1 ? 'utilizable' : 'utilizables'}`,
     w: {
       cycle: r => `${r}: se llama a sí mismo a través de otros routers (bucle). Una sola petición puede inundar el proxy de llamadas a sí mismo.`,
       'router-disabled': r => `${r}: desactivado.`,
       'no-usable': r => `${r}: ningún miembro puede funcionar.`,
+      empty: r => `${r}: vacío, así que las peticiones fallan hasta que le añadas un miembro. Un comentario en la configuración conserva su nombre.`,
       single: r => `${r}: solo un miembro utilizable, así que no hay con quién rotar.`,
       unavailable: (r, m) => `${r} → ${m}: ningún proveedor activo ofrece este modelo.`,
       'provider-disabled': (r, m) => `${r} → ${m}: su proveedor o grupo está desactivado.`,
@@ -304,6 +306,8 @@ function dialog(title, body, confirmLabel, missing) {
       }
     };
     d.showModal();
+    // A choice made before the dialog opened could not be scrolled to yet.
+    d.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   });
 }
 
@@ -438,6 +442,8 @@ function memberForm(id, router, preferred) {
       const target = router || name.value.trim();
       if (!target || !model.value) { say(() => t('chooseFirst'), true); render(); return; }
       const change = { op: 'add_member', list: JSON.parse(where.value), router: target, model: model.value };
+      const held = heldBy(target, change.model);
+      if (held && listId(held.list) === listId(change.list)) return offerReplace(target, held, change.model);
       if (await loopAccepted(target, change.model)) stage(change);
     },
   },
@@ -479,13 +485,14 @@ function routerNode(router, path, byName, nested = false) {
   details.addEventListener('toggle', () => details.open ? open.add(id) : open.delete(id));
   details.append(h('summary', {},
     nested ? h('span', { class: 'muted' }, t('members')) : h('span', { class: 'name' }, router.name),
-    badge(!router.enabled ? 'router-disabled' : router.usable ? 'router' : 'no-usable', router.enabled && !router.usable ? t('cannot') : T[lang].usable(router.usable, router.members.length)),
+    badge(!router.enabled ? 'router-disabled' : router.usable ? 'router' : 'no-usable', !router.members.length ? t('emptyRouter') : router.enabled && !router.usable ? t('cannot') : T[lang].usable(router.usable, router.members.length)),
     !router.enabled && badge('router-disabled', t('routerOff')),
     router.in_cycle && badge('cycle', t('cycleBadge'))));
   details.append(h('div', { class: 'row' },
     h('button', { class: 'small act-nested', onclick: () => newNested(router.name) }, t('nestedShort')),
     h('button', { class: 'small act-existing', onclick: () => addExisting(router.name) }, t('existingShort')),
-    h('button', { class: 'small act-toggle', onclick: () => stage({ op: 'set_router', router: router.name, enabled: !router.enabled }) }, router.enabled ? t('disable') : t('enable')),
+    // An empty router has nothing to switch.
+    router.members.length > 0 && h('button', { class: 'small act-toggle', onclick: () => stage({ op: 'set_router', router: router.name, enabled: !router.enabled }) }, router.enabled ? t('disable') : t('enable')),
     h('button', { class: 'small act-rename', onclick: () => renameRouter(router.name) }, t('rename')),
     h('button', { class: 'small danger act-delete', onclick: () => deleteRouter(router.name) }, t('del'))));
   details.append(h('ul', { class: 'members' }, router.members.map(m => {
@@ -501,12 +508,14 @@ function routerNode(router, path, byName, nested = false) {
         h('span', { class: 'muted break' }, [listLabel(m.list), ...m.sources.filter(s => m.status !== 'upstream' && s !== `login:${m.list.channel}`)].join(' · '), m.priority ? ` · ${t('priority')} ${m.priority}` : ''),
         h('span', { class: 'spacer' }),
         h('button', { class: 'small act-member-toggle', onclick: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) }, m.enabled ? t('disable') : t('enable')),
+        h('button', { class: 'small act-member-replace', onclick: () => replaceMember(router.name, m) }, t('replaceMore')),
+        undefinedName(m) && h('button', { class: 'small act-define', onclick: () => pickMember(m.name) }, t('defineIt')),
         h('button', { class: 'small danger act-member-remove', onclick: () => stage({ op: 'remove_member', ...base }) }, t('remove'))),
       child && !loops && routerNode(child, [...path, router.name], byName, true));
   })));
   const addId = `${id} +`;
   const adder = h('details', { class: 'add', open: open.has(addId) },
-    h('summary', {}, `+ ${t('addMember')}`), memberForm(undefined, router.name, router.members[0]?.list));
+    h('summary', {}, `+ ${t('addMember')}`), memberForm(undefined, router.name, router.members[0]?.list || router.home));
   adder.addEventListener('toggle', () => adder.open ? open.add(addId) : open.delete(addId));
   details.append(adder);
   return details;

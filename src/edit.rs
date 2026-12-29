@@ -28,6 +28,14 @@ pub enum Op {
         model: String,
         enabled: bool,
     },
+    /// Put `to`, held in `to_list`, where `model` was; it stays as switched as before.
+    ReplaceMember {
+        list: ListRef,
+        router: String,
+        model: String,
+        to_list: ListRef,
+        to: String,
+    },
     SetRouter {
         router: String,
         enabled: bool,
@@ -67,8 +75,15 @@ pub fn apply(text: &mut Text, op: &Op) -> Result<(), String> {
             model,
         } => {
             let e = find(text, list, router, model, true)?;
-            remove(text, list, &e)
+            remove_member(text, list, &e)
         }
+        Op::ReplaceMember {
+            list,
+            router,
+            model,
+            to_list,
+            to,
+        } => replace(text, list, router, model, to_list, to),
         Op::SetMember {
             list,
             router,
@@ -296,6 +311,7 @@ fn add_member(text: &mut Text, list: &ListRef, router: &str, model: &str) -> Res
         .map_or_else(|| config::list_end(text, key, value), |e| e.end);
     text.lines
         .splice(at..at, entry_lines(oauth, flow, &pad, model, router));
+    unmark(text, router);
     Ok(())
 }
 
@@ -314,6 +330,85 @@ fn remove(text: &mut Text, list: &ListRef, e: &Entry) -> Result<(), String> {
     }
     text.lines.drain(e.start..e.end);
     settle(text, list)
+}
+
+/// Whether any list still has an entry, active or commented, under this name.
+fn listed(text: &Text, router: &str) -> Result<bool, String> {
+    for list in all_lists(text)? {
+        if matching(text, &list, |e| same(&e.alias, router))?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Drop the comments that keep `router` as an empty router; true if there was one.
+fn unmark(text: &mut Text, router: &str) -> bool {
+    let lines: Vec<usize> = config::markers(text)
+        .into_iter()
+        .filter(|(name, _)| same(name, router))
+        .map(|(_, at)| at)
+        .collect();
+    for at in lines.iter().rev() {
+        text.lines.remove(*at);
+    }
+    !lines.is_empty()
+}
+
+/// Remove an entry. A router left without any keeps its name in a comment, so that
+/// members can still be given to it.
+fn remove_member(text: &mut Text, list: &ListRef, e: &Entry) -> Result<(), String> {
+    remove(text, list, e)?;
+    if listed(text, &e.alias)? {
+        return Ok(());
+    }
+    unmark(text, &e.alias);
+    let root = text.parse()?;
+    let (key, value) = config::slot(&root, list).ok_or("list not found")?;
+    let at = config::list_end(text, key, value);
+    let line = format!("{}{}{}", " ".repeat(key.col + 2), config::EMPTY, e.alias);
+    text.lines.insert(at, line);
+    Ok(())
+}
+
+fn replace(
+    text: &mut Text,
+    list: &ListRef,
+    router: &str,
+    model: &str,
+    to_list: &ListRef,
+    to: &str,
+) -> Result<(), String> {
+    check_name(to)?;
+    let old = find(text, list, router, model, true)?;
+    if list == to_list && same(model, to) {
+        return Ok(());
+    }
+    let new = |e: &Entry| same(&e.alias, router) && same(&e.name, to);
+    if matching(text, to_list, new)?.is_some() {
+        return Err(format!("{to} is already a member of {router}"));
+    }
+    let off = !old.enabled;
+    if list == to_list {
+        // Only the model id changes: comments and other fields stay where they are.
+        to_block(text, list)?;
+        let old = find(text, list, router, model, !off)?;
+        if !retext(text, list, &old, "name", to)? || matching(text, list, new)?.is_none() {
+            return Err(format!(
+                "{model} has no alias of its own in this entry; edit it by hand"
+            ));
+        }
+        return settle(text, list);
+    }
+    let marker = if marked(text, &old) { ROUTER_OFF } else { OFF };
+    // Added first, so the router is never left without a member in between.
+    add_member(text, to_list, router, to)?;
+    if off {
+        let added = find(text, to_list, router, to, true)?;
+        disable(text, to_list, &added, marker)?;
+    }
+    let old = find(text, list, router, model, !off)?;
+    remove(text, list, &old)
 }
 
 fn disable(text: &mut Text, list: &ListRef, e: &Entry, marker: &str) -> Result<(), String> {
@@ -467,7 +562,18 @@ fn rename(text: &mut Text, router: &str, to: &str, references: &[usize]) -> Resu
             return Err(format!("{to} already exists"));
         }
     }
+    if !same(router, to) && config::markers(text).iter().any(|(n, _)| same(n, to)) {
+        return Err(format!("{to} already exists"));
+    }
     let mut found = false;
+    for (name, at) in config::markers(text) {
+        if same(&name, router) {
+            found = true;
+            let line = &text.lines[at];
+            let pad = &line[..line.len() - line.trim_start().len()];
+            text.lines[at] = format!("{pad}{}{to}", config::EMPTY);
+        }
+    }
     for list in all_lists(text)? {
         // Elsewhere `name` is a provider's own model id and must never change.
         let refs = matches!(&list, ListRef::Compat { group } if references.contains(group));
@@ -508,10 +614,16 @@ fn delete(text: &mut Text, router: &str, drop_references: &[usize]) -> Result<()
         while let Some(e) = matching(text, &list, |e| {
             same(&e.alias, router) || refs && same(&e.name, router)
         })? {
-            found |= same(&e.alias, router);
-            remove(text, &list, &e)?;
+            if same(&e.alias, router) {
+                found = true;
+                remove(text, &list, &e)?;
+            } else {
+                // A parent that listed nothing else stays, empty.
+                remove_member(text, &list, &e)?;
+            }
         }
     }
+    found |= unmark(text, router);
     found
         .then_some(())
         .ok_or_else(|| format!("router {router} not found"))

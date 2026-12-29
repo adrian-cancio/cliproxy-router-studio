@@ -27,7 +27,11 @@ fn inventory() -> Inventory {
 }
 
 fn run(yaml: &str, ops: Vec<Op>) -> Result<Response, String> {
-    preview(&Request {
+    preview(&request(yaml, ops))
+}
+
+fn request(yaml: &str, ops: Vec<Op>) -> Request {
+    Request {
         yaml: yaml.into(),
         inventory: inventory(),
         origin: Origin {
@@ -38,7 +42,7 @@ fn run(yaml: &str, ops: Vec<Op>) -> Result<Response, String> {
         disk: None,
         host_version: String::new(),
         restore: None,
-    })
+    }
 }
 
 fn engine() -> ListRef {
@@ -855,4 +859,250 @@ api-keys:
       models: [{name: x, alias: one}]
 ";
     assert!(warned(&run(yaml, vec![]).unwrap(), "shadows-model", "mix"));
+}
+
+/// One login-alias router listed by two top routers: the shape the user reported.
+const ALIAS: &str = "config-version: 8
+oauth:
+  model-alias:
+    codex:
+      # the only one
+      - name: gpt-5.5
+        alias: core-router-codex
+        fork: true
+        force-mapping: true
+api-keys:
+  openai-compatibility:
+    - name: engine
+      base-url: http://127.0.0.1:8317/v1
+      models:
+        - name: core-router-codex
+          alias: core-router
+        - name: claude-sonnet-5
+          alias: core-router
+        - name: core-router-codex
+          alias: core-router-fb
+";
+const EMPTIED: &str = "# router-studio empty router: core-router-codex";
+
+fn codex() -> ListRef {
+    ListRef::Oauth {
+        channel: "codex".into(),
+    }
+}
+
+fn remove(list: ListRef, router: &str, model: &str) -> Op {
+    Op::RemoveMember {
+        list,
+        router: router.into(),
+        model: model.into(),
+    }
+}
+
+fn replace(list: ListRef, router: &str, model: &str, to_list: ListRef, to: &str) -> Op {
+    Op::ReplaceMember {
+        list,
+        router: router.into(),
+        model: model.into(),
+        to_list,
+        to: to.into(),
+    }
+}
+
+#[test]
+fn removing_the_last_member_leaves_an_empty_router() {
+    let out = run(ALIAS, vec![remove(codex(), "core-router-codex", "gpt-5.5")]).unwrap();
+    assert!(out.yaml.contains("    codex: []\n      # the only one\n      # router-studio empty router: core-router-codex\n"), "{}", out.yaml);
+    assert!(
+        out.diff
+            .iter()
+            .any(|l| l.tag == '+' && l.text.trim() == EMPTIED),
+        "{:?}",
+        out.diff
+    );
+    // Still there after saving and reading the file again.
+    // By then the login no longer lists the alias.
+    let mut reloaded = inventory();
+    reloaded.files[1]
+        .models
+        .retain(|m| m != "core-router-codex");
+    let again = preview(&Request {
+        inventory: reloaded,
+        ..request(&out.yaml, vec![])
+    })
+    .unwrap();
+    for view in [&out, &again] {
+        let empty = router(view, "core-router-codex");
+        assert!(empty.members.is_empty() && empty.enabled && empty.usable == 0);
+        assert_eq!(
+            (empty.reason, empty.home.as_ref()),
+            ("empty", Some(&codex()))
+        );
+        let parent = &router(view, "core-router-fb").members[0];
+        assert_eq!(
+            (parent.router, parent.status, parent.reason),
+            (true, "cannot-answer", "empty")
+        );
+        assert!(warned(view, "empty", "core-router-codex"));
+        assert!(
+            !warned(view, "no-usable", "core-router-codex")
+                && !warned(view, "router-disabled", "core-router-codex")
+        );
+    }
+    // The same model goes back, and the marker goes away.
+    let back = run(
+        &out.yaml,
+        vec![add(codex(), "core-router-codex", "gpt-5.5")],
+    )
+    .unwrap();
+    assert_eq!(back.yaml, ALIAS);
+}
+
+#[test]
+fn an_empty_router_can_be_renamed_and_deleted() {
+    let empty = run(ALIAS, vec![remove(codex(), "core-router-codex", "gpt-5.5")])
+        .unwrap()
+        .yaml;
+    let renamed = run(
+        &empty,
+        vec![Op::RenameRouter {
+            router: "core-router-codex".into(),
+            to: "brain".into(),
+            references: vec![0],
+        }],
+    )
+    .unwrap();
+    assert!(
+        renamed
+            .yaml
+            .contains("# router-studio empty router: brain\n"),
+        "{}",
+        renamed.yaml
+    );
+    assert!(
+        renamed
+            .yaml
+            .contains("- name: brain\n          alias: core-router-fb\n")
+    );
+    assert!(router(&renamed, "brain").members.is_empty());
+    let deleted = run(
+        &empty,
+        vec![Op::DeleteRouter {
+            router: "core-router-codex".into(),
+            drop_references: vec![0],
+        }],
+    )
+    .unwrap();
+    assert!(
+        !deleted.yaml.contains("core-router-codex\n"),
+        "{}",
+        deleted.yaml
+    );
+    // The parent that listed nothing else is now the empty one.
+    assert!(router(&deleted, "core-router-fb").members.is_empty());
+    assert!(
+        deleted
+            .yaml
+            .contains("# router-studio empty router: core-router-fb\n")
+    );
+}
+
+#[test]
+fn a_model_is_replaced_in_one_change_and_stays_as_switched() {
+    let same = run(
+        ALIAS,
+        vec![replace(
+            codex(),
+            "core-router-codex",
+            "gpt-5.5",
+            codex(),
+            "gpt-6",
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        same.yaml,
+        ALIAS.replace("- name: gpt-5.5\n", "- name: gpt-6\n")
+    );
+    let off = run(
+        ALIAS,
+        vec![member(codex(), "core-router-codex", "gpt-5.5", false)],
+    )
+    .unwrap()
+    .yaml;
+    let still_off = run(
+        &off,
+        vec![replace(
+            codex(),
+            "core-router-codex",
+            "gpt-5.5",
+            codex(),
+            "gpt-6",
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        still_off.yaml,
+        off.replace("name: gpt-5.5\n", "name: gpt-6\n")
+    );
+    let moved = run(
+        &off,
+        vec![replace(
+            codex(),
+            "core-router-codex",
+            "gpt-5.5",
+            engine(),
+            "claude-sonnet-5",
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        members(&moved, "core-router-codex"),
+        [("claude-sonnet-5".to_string(), false, "disabled")]
+    );
+    assert!(
+        !moved.yaml.contains("gpt-5.5") && !moved.yaml.contains(EMPTIED),
+        "{}",
+        moved.yaml
+    );
+    assert!(
+        moved.yaml.contains("      # the only one\n"),
+        "{}",
+        moved.yaml
+    );
+    let across = run(
+        ALIAS,
+        vec![replace(
+            codex(),
+            "core-router-codex",
+            "gpt-5.5",
+            engine(),
+            "claude-sonnet-5",
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        members(&across, "core-router-codex"),
+        [("claude-sonnet-5".to_string(), true, "ok")]
+    );
+    let taken = run(
+        ALIAS,
+        vec![replace(
+            engine(),
+            "core-router",
+            "claude-sonnet-5",
+            engine(),
+            "core-router-codex",
+        )],
+    );
+    assert!(taken.unwrap_err().contains("already a member"));
+}
+
+#[test]
+fn a_leftover_marker_never_hides_a_real_model() {
+    let marked = ALIAS.replace("      models:\n", "      models:\n        # router-studio empty router: claude-sonnet-5\n        # router-studio empty router: core-router\n");
+    let out = run(&marked, vec![]).unwrap();
+    let names: Vec<&str> = out.view.routers.iter().map(|r| r.name.as_str()).collect();
+    assert!(!names.contains(&"claude-sonnet-5"), "{names:?}");
+    assert_eq!(router(&out, "core-router").members.len(), 2);
 }

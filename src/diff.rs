@@ -1,5 +1,6 @@
 //! A line diff that is safe to show: only lines known to carry no secrets are printed.
 
+use crate::config;
 use crate::model::public_url;
 use crate::yaml;
 use serde::Serialize;
@@ -27,6 +28,13 @@ const HIDDEN: &str = "•••";
 
 fn mask(line: &str) -> String {
     let body = line.trim_start();
+    // The editor's own note: it holds a router name, shown like any other.
+    if body
+        .strip_prefix(config::EMPTY)
+        .is_some_and(|name| !name.contains('#'))
+    {
+        return line.to_owned();
+    }
     let indent = &line[..line.len() - body.len()];
     let mut rest = body;
     let mut marker = String::new();
@@ -172,6 +180,8 @@ mod tests {
             "    Authorization: Bearer SECRET",
             "  - SECRET",
             "  - SECRET:tail",
+            "# router-studio SECRET",
+            "  # router-studio empty router: a # SECRET",
             "  keys: [{api-key: SECRET}]",
             "  - {name: a, api-key: SECRET}",
             "# old key SECRET",
@@ -193,6 +203,7 @@ mod tests {
             "      models: []",
             "      # - name: x",
             "  - {name: a, alias: b}",
+            "      # router-studio empty router: core-router codex",
         ] {
             assert_eq!(mask(line), line);
         }

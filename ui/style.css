@@ -157,6 +157,7 @@ body.graph-mode #bar { position: static; }
 .item-text .muted { font-size: 11.5px; }
 .item-add, .item-menu { flex: none; border: 0; background: none; color: var(--accent); padding: 5px 7px; display: flex; align-items: center; }
 .items li.off .name, .items li.off .why { color: var(--muted); }
+.items li.off .num { background: var(--muted); }
 .items .grip.blank { visibility: hidden; }
 /* As wide as a router's number, so names line up. */
 .items li[data-model] .item-main > .icon { margin: 0 4px; }
@@ -200,7 +201,7 @@ details.advanced > .row { margin-top: 6px; }
 
 .node { position: absolute; border: 1px solid var(--strong); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); cursor: default; transition: opacity .15s; }
 .node-main { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; text-align: left; border: 0; border-radius: inherit; background: none; padding: 7px 8px; cursor: pointer; overflow-wrap: anywhere; }
-.node.router > .node-main { padding-right: 32px; }
+.node.router > .node-main, .node.fixable > .node-main { padding-right: 32px; }
 .node-main > .icon { width: 24px; height: 24px; padding: 4px; border-radius: 7px; background: var(--soft); color: var(--muted); }
 .node-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; gap: 2px; }
 .node-name { font-weight: 650; font-size: 13px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
@@ -236,10 +237,11 @@ details.advanced > .row { margin-top: 6px; }
 .node.router.state-dead, .node.router.state-loop { border-left-color: var(--hue); }
 .node.state-dead .dot { background: var(--bad); }
 .node.dim.state-dead, .node.dim.state-loop { opacity: .7; }
-/* Behind a link that carries nothing: faded and dashed. Highlighting keeps the difference. */
-.node.idle { opacity: .6; border-style: dashed; }
-.node.idle.state-dead, .node.idle.state-loop { opacity: .7; }
-.node.idle.dim { opacity: .3; }
+/* Behind a link that carries nothing: dashed. Only a healthy, unused card fades; one that
+   cannot answer keeps its text readable, since the text says why. */
+.node.idle { border-style: dashed; }
+.node.idle.state-ok { opacity: .6; }
+.node.idle.state-ok.dim { opacity: .3; }
 .node.idle.state-ok:not(.selected):not(.pending-added):not(:hover) { border-color: var(--muted); }
 .node.router.idle.state-ok { border-left-color: var(--hue); }
 /* Switched off by hand: grey all over and labelled, not faded, so it stays readable.
@@ -252,7 +254,7 @@ details.advanced > .row { margin-top: 6px; }
 .node.idle.switched-off.selected { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 38%, transparent); }
 .node.idle.switched-off.dim { opacity: .5; }
 .node-off { align-self: flex-start; padding: 0 6px; border: 1px solid var(--muted); border-radius: 99px; color: var(--muted); font-size: 10.5px; font-weight: 700; line-height: 1.45; }
-.world.spot .node.lit.idle { opacity: .65; }
+.world.spot .node.lit.idle.state-ok, .world.spot .node.lit.switched-off { opacity: .65; }
 .node.state-loop { border-color: var(--bad); border-style: dashed; border-width: 2px; }
 .node.state-loop .node-meta { color: var(--bad); }
 .node.state-loop .dot { background: var(--bad); }
@@ -363,7 +365,7 @@ details.advanced > .row { margin-top: 6px; }
   /* Small cards, so routers and models fit side by side; the + and the sheets remain. */
   .node-main > .icon { display: none; }
   .node-main, .node.provider > .node-main { padding: 4px 6px; gap: 5px; }
-  .node.router > .node-main { padding-right: 28px; align-items: flex-start; }
+  .node.router > .node-main, .node.fixable > .node-main { padding-right: 28px; align-items: flex-start; }
   .node-main > .num.tile { min-width: 18px; height: 18px; font-size: 11px; border-radius: 5px; }
   .node-add, .node-menu { right: 1px; }
   .node-add { top: 1px; }
@@ -396,7 +398,7 @@ details.advanced > .row { margin-top: 6px; }
   .node-menu { top: 32px; }
   .arrangement button { min-height: 36px; }
   .menu button { min-height: 44px; }
-  .node.router > .node-main { padding-right: 33px; }
+  .node.router > .node-main, .node.fixable > .node-main { padding-right: 33px; }
   @media (min-width: 900px) {
     .node.router > .node-main { padding-right: 56px; }
     .node > .grip { display: flex; position: absolute; right: 32px; bottom: 4px; width: 24px; height: 24px; align-items: center; justify-content: center; color: var(--muted); touch-action: none; }

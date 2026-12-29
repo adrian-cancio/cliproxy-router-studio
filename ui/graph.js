@@ -22,7 +22,7 @@ Object.assign(T.en, {
   legend: 'Legend', lReady: 'ready', lBackup: 'backup tier', lOff: 'disabled by you', lBroken: 'cannot answer (✕)', lWarn: 'provider off (!)', lLoop: 'loop', lPending: 'pending change',
   stepBack: 'Undo step', graph: 'Graph', list: 'List', views: 'View',
   storedIn: 'Stored in', pool: 'Members rotate in turn; there is no order or weight inside a router.',
-  idle: 'not in use', lIdle: 'not in use (faded)',
+  idle: 'not in use', lIdle: 'not in use',
   emptyGraph: 'No routers yet. Create the first one.', nobody: 'nothing serves it',
 });
 Object.assign(T.es, {
@@ -45,7 +45,7 @@ Object.assign(T.es, {
   legend: 'Leyenda', lReady: 'listo', lBackup: 'nivel de reserva', lOff: 'desactivado por ti', lBroken: 'no puede responder (✕)', lWarn: 'proveedor apagado (!)', lLoop: 'bucle', lPending: 'cambio pendiente',
   stepBack: 'Deshacer paso', graph: 'Grafo', list: 'Lista', views: 'Vista',
   storedIn: 'Se guarda en', pool: 'Los miembros rotan por turnos; dentro de un router no hay orden ni peso.',
-  idle: 'sin uso', lIdle: 'sin uso (atenuado)',
+  idle: 'sin uso', lIdle: 'sin uso',
   emptyGraph: 'Aún no hay routers. Crea el primero.', nobody: 'nadie lo sirve',
 });
 
@@ -290,7 +290,8 @@ function nodeMeta(n) {
     if (n.pending === 'removed') return t('toDelete');
     const r = n.router;
     const bits = [];
-    if (!r.enabled) bits.push(t('routerOff'));
+    if (!r.members.length) bits.push(t('emptyRouter'));
+    else if (!r.enabled) bits.push(t('routerOff'));
     else if (!r.usable) bits.push(t('cannotShort'));
     else bits.push(T[lang].usable(r.usable, r.members.length));
     if (r.in_cycle) bits.push(t('loop'));
@@ -355,7 +356,9 @@ const addedNote = (model, router, list) => () => {
 /** The list to use without asking, when there is no real choice. */
 function obviousList(router, valid) {
   if (valid.length === 1) return valid[0];
-  const used = new Set((preview.view.routers.find(r => lower(r.name) === lower(router))?.members || []).map(m => listId(m.list)));
+  const r = preview.view.routers.find(x => lower(x.name) === lower(router));
+  // An empty router remembers the list it was in.
+  const used = new Set((r?.members.length ? r.members.map(m => m.list) : r?.home ? [r.home] : []).map(listId));
   const own = valid.filter(l => used.has(listId(l)));
   return own.length === 1 ? own[0] : null;
 }
@@ -365,10 +368,11 @@ const listOption = l => h('option', { value: listKey(l) },
 
 async function addToRouter(router, model, planned = null) {
   const valid = listsWith(router, model, planned);
-  if (!valid.length && !couldGroup(router, model)) { say(() => T[lang].already(model, router), true); render(); return; }
+  const held = heldBy(router, model);
+  if (!valid.length && !held && !couldGroup(router, model)) { say(() => T[lang].already(model, router), true); render(); return; }
   // A second copy in another list (a backup tier, say) is never chosen silently.
   const listed = preview.view.routers.find(r => lower(r.name) === lower(router))?.members.some(m => lower(m.name) === lower(model));
-  let list = listed ? null : obviousList(router, valid);
+  let list = listed || held ? null : obviousList(router, valid);
   if (!list) {
     const where = h('select', { id: 'where' });
     const update = () => {
@@ -377,9 +381,13 @@ async function addToRouter(router, model, planned = null) {
       offer.show(!lists.length, !!routerNamed(model));
     };
     const offer = groupOffer(update);
+    let replacing = null;
+    const taken = heldNote(router, member => { replacing = member; $('cancel').click(); });
+    taken.show(held);
     update();
-    const yes = await dialog(`${model} → ${router}`, [h('label', {}, t('storedIn'), where), offer.box], t('add'),
+    const yes = await dialog(`${model} → ${router}`, [taken.box, h('label', {}, t('storedIn'), where), offer.box], t('add'),
       () => stillMissing([!where.value && 'needWhere']));
+    if (replacing) return replaceMember(router, replacing, model);
     if (!yes) return;
     list = JSON.parse(where.value);
   }
@@ -447,19 +455,23 @@ async function pickMember(router, preferred = '') {
     const valid = item ? listsWith(at, item.name, offer.plan()) : [];
     fillLists(where, valid, router && obviousList(router, valid));
     offer.show(!!item && !listsFor(at, item.name).length && couldGroup(at, item.name), item?.router);
+    taken?.show(item ? heldBy(router, item.name) : null);
     const loops = !!item && !!target() && wouldLoop(target(), item.name);
     warn.hidden = !loops;
     warn.textContent = loops ? T[lang].loopText(item.name, target()) : '';
   };
   const offer = groupOffer(update);
+  let replacing = null;
+  const taken = router && heldNote(router, member => { replacing = [member, list.value().name]; $('cancel').click(); });
   list.onchange(update);
   name?.addEventListener('input', list.refresh);
   list.fill();
   if (preferred) list.choose(items.find(c => c.name === preferred));
-  const body = [name && h('label', {}, t('name'), name), ...list.nodes, h('label', {}, t('storedIn'), where), offer.box, warn, h('p', { class: 'hint' }, t('pool'))];
+  const body = [name && h('label', {}, t('name'), name), ...list.nodes, h('label', {}, t('storedIn'), where), taken && taken.box, offer.box, warn, h('p', { class: 'hint' }, t('pool'))];
   const yes = await dialog(router ? T[lang].addMemberTo(router) : t('newRouter'), body.filter(Boolean), router ? t('add') : t('create'),
     () => stillMissing([!target() && 'needName', !list.value() && 'needMember', !where.value && 'needWhere'],
       router ? '' : nameProblem(target(), list.value()?.name)));
+  if (replacing) return replaceMember(router, ...replacing);
   if (!yes) return;
   const into = target();
   const model = list.value().name;
@@ -476,7 +488,7 @@ async function addName(model, ask = false) {
   if (!preview.view.routers.length) return pickMember(null, model);
   const items = preview.view.routers.filter(r => canHold(r.name, model)).map(r => ({ name: r.name }));
   const list = searchList(items, r => [icon('router'), h('span', { class: 'name' }, r.name)]);
-  const needs = () => !!list.value() && !listsFor(list.value().name, model).length;
+  const needs = () => !!list.value() && !listsFor(list.value().name, model).length && !heldBy(list.value().name, model);
   const offer = groupOffer(() => {});
   list.onchange(() => offer.show(needs(), !!routerNamed(model)));
   list.fill();
@@ -757,6 +769,11 @@ function nodeView(model, n, { users, repeated, off }) {
     onpointerenter: e => { if (e.pointerType === 'mouse') spotlight(n.id); },
     onpointerleave: () => spotlight(null),
   }, main);
+  // Nothing defines this name: members given to it make it a router.
+  if (n.kind === 'model' && !n.providers.length && n.pending !== 'removed') {
+    el.classList.add('fixable');
+    el.append(h('button', { type: 'button', class: 'node-add', title: T[lang].addMemberTo(n.name), 'aria-label': T[lang].addMemberTo(n.name), onclick: () => pickMember(n.name) }, icon('plus')));
+  }
   if (n.kind === 'router' && n.router) {
     el.append(
       h('button', { type: 'button', class: 'node-add', title: T[lang].addMemberTo(n.name), 'aria-label': T[lang].addMemberTo(n.name), onclick: () => pickMember(n.name) }, icon('plus')),
@@ -766,7 +783,7 @@ function nodeView(model, n, { users, repeated, off }) {
       }, icon('more')));
   }
   // Models and routers can be dragged onto a router; on touch only by the grip.
-  if (n.kind === 'model' || (n.kind === 'router' && n.router)) {
+  if ((n.kind === 'model' && n.providers.length) || (n.kind === 'router' && n.router)) {
     const grip = h('span', { class: 'grip', 'aria-hidden': 'true', title: t('dragHint') }, icon('grip'));
     dragSource(grip, n.name, true);
     dragSource(main, n.name, false);
@@ -884,7 +901,7 @@ function routerRow(c, { parent = null, depth = 0, edge = null, again = false, in
   const r = model.nodes.get(id)?.router;
   const off = edge && !edge.member.enabled;
   const dead = r?.enabled && !r.usable;
-  const problem = [r && !r.enabled && t('routerOff'), dead && t('cannotShort'), r?.in_cycle && t('loop')].filter(Boolean).join(' · ');
+  const problem = [r && !r.enabled && t('routerOff'), dead && t(r.members.length ? 'cannotShort' : 'emptyRouter'), r?.in_cycle && t('loop')].filter(Boolean).join(' · ');
   const note = [r && !problem && T[lang].usable(r.usable, r.members.length), off && t('offTag'),
     usersOf(model, id).length > 1 && `⧉ ${t('shared')}`].filter(Boolean).join(' · ');
   const where = parent ? `${parent}>${c.name}` : c.name;
@@ -902,7 +919,7 @@ function routerRow(c, { parent = null, depth = 0, edge = null, again = false, in
     type: 'button', class: 'item-menu', 'data-key': `item-menu:${where}`, title: T[lang].routerActions(c.name), 'aria-label': T[lang].routerActions(c.name), 'aria-haspopup': 'menu',
     onclick: e => openMenu(e.currentTarget, c.name, routerActions(c.name, parent)),
   }, icon('more'));
-  const li = h('li', { 'data-item': c.name, 'data-parent': parent || undefined, class: `${G.selected === id ? 'current' : ''}${off || inherited ? ' off' : ''}` }, grip, main, menu);
+  const li = h('li', { 'data-item': c.name, 'data-parent': parent || undefined, class: `${G.selected === id ? 'current' : ''}${off || inherited || r && !r.enabled ? ' off' : ''}` }, grip, main, menu);
   li.style.paddingLeft = `${Math.min(depth, 4) * 14}px`;
   return li;
 }
@@ -915,7 +932,9 @@ function memberRow(e, { depth, model, inherited }) {
     several && listLabel(m.list), e.pending && t(e.pending === 'added' ? 'isNew' : 'changed')].filter(Boolean).join(' · ');
   const base = { list: m.list, router: e.router, model: m.name };
   const actions = [
+    undefinedName(m) && { id: 'define', label: t('defineIt'), run: () => pickMember(m.name) },
     { id: 'toggle', label: m.enabled ? t('disable') : t('enable'), run: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) },
+    { id: 'replace', label: t('replaceMore'), run: () => replaceMember(e.router, m) },
     { id: 'remove', label: t('remove'), danger: true, run: () => {
       // This row is about to go: leave the keyboard on its router.
       document.querySelector(`#palette li[data-item="${CSS.escape(e.router)}"] .item-main`)?.focus({ preventScroll: true });
@@ -935,7 +954,7 @@ function memberRow(e, { depth, model, inherited }) {
     }, icon('model'), h('span', { class: 'item-text' }, h('span', { class: 'name' }, m.name), note && h('span', { class: 'muted' }, note))),
     h('button', {
       type: 'button', class: 'item-menu', 'data-key': `member-menu:${e.id}`, title: T[lang].routerActions(label), 'aria-label': T[lang].routerActions(label), 'aria-haspopup': 'menu',
-      onclick: ev => openMenu(ev.currentTarget, label, actions),
+      onclick: ev => openMenu(ev.currentTarget, label, actions.filter(Boolean)),
     }, icon('more')));
   li.style.paddingLeft = `${Math.min(depth, 4) * 14}px`;
   return li;
@@ -1033,13 +1052,14 @@ function memberActions(router, m) {
   const base = { list: m.list, router, model: m.name };
   return h('span', { class: 'row actions' },
     h('button', { type: 'button', class: 'small act-member-toggle', 'data-key': `toggle:${memberId(router, m)}`, onclick: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) }, m.enabled ? t('disable') : t('enable')),
+    h('button', { type: 'button', class: 'small act-member-replace', 'data-key': `replace:${memberId(router, m)}`, onclick: () => replaceMember(router, m) }, t('replaceMore')),
     h('button', { type: 'button', class: 'small danger act-member-remove', 'data-key': `remove:${memberId(router, m)}`, onclick: () => stage({ op: 'remove_member', ...base }) }, t('remove')));
 }
 
 function inspectRouter(n, model) {
   const r = n.router;
   if (!r) return [h('h2', {}, n.name), h('p', {}, t('toDelete'))];
-  const state = !r.enabled ? chip('router-disabled', t('routerOff')) : !r.usable ? chip('no-usable', t('cannot')) : chip('ok', T[lang].usable(r.usable, r.members.length));
+  const state = !r.enabled ? chip('router-disabled', t('routerOff')) : !r.usable ? chip('no-usable', t(r.members.length ? 'cannot' : 'emptyRouter')) : chip('ok', T[lang].usable(r.usable, r.members.length));
   const parents = model.edges.filter(e => e.to === n.id && e.kind === 'member' && e.from !== n.id && e.pending !== 'removed');
   const order = tiers(r, preview.view);
   const staged = (router, m) => {
@@ -1058,7 +1078,7 @@ function inspectRouter(n, model) {
       h('button', { type: 'button', class: 'act-nested', 'data-key': 'act-nested', title: t('menuNested'), onclick: () => newNested(r.name) }, t('nestedShort')),
       h('button', { type: 'button', class: 'act-existing', 'data-key': 'act-existing', title: t('menuExisting'), onclick: () => addExisting(r.name) }, t('existingShort'))),
     h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'act-toggle', 'data-key': 'act-toggle', onclick: () => stage({ op: 'set_router', router: r.name, enabled: !r.enabled }) }, r.enabled ? t('disable') : t('enable')),
+      r.members.length > 0 && h('button', { type: 'button', class: 'act-toggle', 'data-key': 'act-toggle', onclick: () => stage({ op: 'set_router', router: r.name, enabled: !r.enabled }) }, r.enabled ? t('disable') : t('enable')),
       h('button', { type: 'button', class: 'act-rename', 'data-key': 'act-rename', onclick: () => renameRouter(r.name) }, t('rename')),
       h('button', { type: 'button', class: 'danger act-delete', 'data-key': 'act-delete', onclick: () => deleteRouter(r.name) }, t('del'))),
     parents.length > 0 && h('section', { class: 'parents' }, h('h3', {}, t('insideOf')),
@@ -1107,6 +1127,7 @@ function inspectOther(model, n) {
       h('h2', { tabindex: '-1' }, n.name),
       h('h3', {}, t('servedBy')),
       n.providers.length ? h('ul', {}, n.providers.map(l => h('li', {}, nodeLink(`p:${l}`, l)))) : h('p', { class: 'alert' }, t('nobody')),
+      !n.providers.length && h('button', { type: 'button', class: 'primary act-define', 'data-key': 'act-define', onclick: () => pickMember(n.name) }, t('defineIt')),
       h('h3', {}, t('usedBy')),
       h('ul', {}, routers.map(e => h('li', { class: 'row' }, numberTag(e.from), nodeLink(e.from, e.router), chip(e.member.status, edgeText(e))))),
       h('button', { type: 'button', class: 'act-add-to', 'data-key': 'act-add-to', onclick: () => addName(n.name, true) }, T[lang].addSome(n.name)),
@@ -1125,7 +1146,7 @@ function inspectOther(model, n) {
 }
 
 /** What breaks requests first, then what merely deserves a look. */
-const SEVERITY = ['cycle', 'no-usable', 'cannot-answer', 'unavailable', 'self-key', 'provider-disabled', 'ignored', 'router-disabled', 'shadows-model', 'disabled', 'single'];
+const SEVERITY = ['cycle', 'empty', 'no-usable', 'cannot-answer', 'unavailable', 'self-key', 'provider-disabled', 'ignored', 'router-disabled', 'shadows-model', 'disabled', 'single'];
 const bySeverity = list => [...list].sort((a, b) => SEVERITY.indexOf(a.code) - SEVERITY.indexOf(b.code));
 
 function inspectNothing() {

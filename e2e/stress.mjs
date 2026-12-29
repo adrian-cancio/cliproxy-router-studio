@@ -31,10 +31,11 @@ try {
     const router = pick(view.routers);
     const member = router && pick(router.members);
     const target = member && { list: member.list, router: router.name, model: member.name };
-    const kind = pick(['toggle', 'toggle', 'toggle', 'toggle', 'router', 'add', 'remove']);
+    const kind = pick(['toggle', 'toggle', 'toggle', 'toggle', 'router', 'add', 'remove', 'replace']);
     const op = !member || kind === 'add'
       ? { op: 'add_member', list: pick(hubs), router: pick(['router-main', 'router-claude', 'extra']), model: pick(['fake-claude', 'fake-gemini', 'fake-codex', 'fake-reserve']) }
       : kind === 'toggle' ? { op: 'set_member', ...target, enabled: !member.enabled }
+        : kind === 'replace' ? { op: 'replace_member', ...target, to_list: pick([member.list, ...hubs]), to: pick(['fake-claude', 'fake-gemini', 'fake-codex', 'fake-reserve']) }
         : kind === 'router' ? { op: 'set_router', router: router.name, enabled: !router.enabled }
           : { op: 'remove_member', ...target };
     const next = await preview({ yaml, disk, ops: [op] });

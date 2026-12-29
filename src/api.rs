@@ -64,7 +64,10 @@ pub fn preview(req: &Request) -> Result<Response, String> {
     let mut view = model::analyze(&after, &req.inventory, &req.origin)?;
     if changed {
         let names = |v: &View| -> Vec<String> {
-            let on = v.routers.iter().filter(|r| r.enabled);
+            let on = v
+                .routers
+                .iter()
+                .filter(|r| r.enabled && !r.members.is_empty());
             on.map(|r| r.name.clone()).collect()
         };
         let kept = names(&view);

@@ -21,6 +21,11 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 - **No per-member or per-router off switch.** Disabling comments the entry out (`# ` for a member, `#~ ` for a whole router). A provider group does have `disabled: true`.
 - **No cycle protection.** A router that reaches itself sends requests to itself until they fail; a two-router loop took about 30 seconds and more than 17,000 internal requests to answer 500 (observed). Router Studio warns before you apply one.
 
+## Empty routers and replacing
+
+- **Native config has no empty router.** Removing the last member keeps the name in a comment, `# router-studio empty router: NAME`. A request for it is refused and a router that lists it skips it (observed: HTTP 400 directly, the other member through a parent). Deleting the comment forgets the router. That the Go host keeps the comment usable after moving it is untested.
+- Replacing a model within one list changes only its `name`, so other fields of the entry stay. Moving to another list writes a new entry and does not carry them over.
+
 ## Behaviour worth knowing
 
 - A member that no provider offers is skipped silently while another member works.
