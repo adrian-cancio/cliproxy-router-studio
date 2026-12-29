@@ -423,11 +423,12 @@ function memberForm(id, router, preferred) {
   const name = router ? null : h('input', { class: 'router-name', required: true, maxlength: 200 });
   return h('form', {
     class: 'form', id,
-    onsubmit: e => {
+    onsubmit: async e => {
       e.preventDefault();
       const target = router || name.value.trim();
       if (!target || !model.value) { say(() => t('chooseFirst'), true); render(); return; }
-      stage({ op: 'add_member', list: JSON.parse(where.value), router: target, model: model.value });
+      const change = { op: 'add_member', list: JSON.parse(where.value), router: target, model: model.value };
+      if (await loopAccepted(target, change.model)) stage(change);
     },
   },
   name && h('label', {}, t('name'), name),

@@ -43,7 +43,11 @@ function wouldLoop(parent, child) {
 /** Ask before staging a loop; true when there is none or the user insists. */
 async function loopAccepted(parent, child) {
   if (!wouldLoop(parent, child)) return true;
-  return dialog(t('loopTitle'), [h('p', { class: 'alert', id: 'loop-warning' }, T[lang].loopText(child, parent))], t('addAnyway'));
+  const answer = dialog(t('loopTitle'), [h('p', { class: 'alert', id: 'loop-warning' }, T[lang].loopText(child, parent))], t('addAnyway'));
+  // The risky choice is never the one a stray Enter takes.
+  $('confirm').className = 'danger';
+  $('cancel').focus();
+  return answer;
 }
 
 /** Lists that can name another router: only groups that call this proxy. */
@@ -83,7 +87,7 @@ async function newNested(parent) {
     h('label', {}, t('newName'), name),
     h('p', { class: 'field' }, t('firstMember')), ...list.nodes,
     h('label', {}, t('storedIn'), where),
-    into.options.length > 1 ? h('label', {}, T[lang].intoParent(parent), into) : into,
+    into.options.length > 1 ? h('label', {}, T[lang].intoParent(parent), into) : h('span', { hidden: true }, into),
   ], t('create'));
   if (!yes) return;
   const router = name.value.trim();

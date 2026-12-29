@@ -173,6 +173,9 @@ try {
   await expand('router-codex');
   await add('router-codex', 'router-main', 'group: hub');
   await add('router-main', 'router-codex', 'group: hub');
+  const askedLoop = await page.run('document.getElementById("loop-warning")?.textContent');
+  await page.click('#confirm');
+  await page.idle();
   await page.click('#review');
   await page.until('document.getElementById("dialog").open', 'cycle dialog');
   const loop = await page.run('document.getElementById("new-warnings")?.textContent');
@@ -181,7 +184,10 @@ try {
   await page.idle();
   await page.click('#discard');
   await page.idle();
-  check('a new loop is warned about before applying', () => assert.match(loop || '', /loop/));
+  check('a new loop is warned about when staged and again before applying', () => {
+    assert.match(askedLoop || '', /leads back/);
+    assert.match(loop || '', /loop/);
+  });
 
   // Create, rename and delete a router from the page.
   const refused = async (name) => (await proxy.chat(name))[0].startsWith('HTTP ');

@@ -6,7 +6,7 @@ Object.assign(T.en, {
   find: 'Search names', newShort: 'Router', palette: 'Routers and models', yourRouters: 'Your routers', availableModels: 'Models you can add',
   grouped: 'By router', combined: 'Combined', layoutLabel: 'Layout', shared: 'shared', topRouter: 'top router', nestedRouter: 'nested router',
   insideOf: 'Inside', colourHint: 'Each router has a number and a colour; its connections use both.', lColour: 'colour and number: the router it comes from', sharedHint: 'Shared: the same router or model, shown once under each router that reaches it.',
-  nestedShort: '+ Nested', existingShort: '+ Existing', userList: n => `Used by ${n}`, details: 'Details', close: 'Close',
+  nestedShort: '+ Nested', panelHint: 'Drag a name onto a router. ⋯ has every router action.', existingShort: '+ Existing', userList: n => `Used by ${n}`, details: 'Details', close: 'Close',
   models: 'Models', servedBy: 'Served by', fit: 'Fit', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
   isolate: 'Only this', isolateHint: 'Show only what is connected to the selection',
   canvas: 'Router graph. Arrows pan, plus and minus zoom, 0 fits. Tab reaches the nodes; arrows move between them.',
@@ -28,7 +28,7 @@ Object.assign(T.es, {
   find: 'Buscar nombres', newShort: 'Router', palette: 'Routers y modelos', yourRouters: 'Tus routers', availableModels: 'Modelos que puedes añadir',
   grouped: 'Por router', combined: 'Combinado', layoutLabel: 'Disposición', shared: 'compartido', topRouter: 'router principal', nestedRouter: 'router anidado',
   insideOf: 'Dentro de', colourHint: 'Cada router tiene un número y un color; sus conexiones usan los dos.', lColour: 'color y número: el router del que sale', sharedHint: 'Compartido: el mismo router o modelo, repetido bajo cada router que llega a él.',
-  nestedShort: '+ Anidado', existingShort: '+ Existente', userList: n => `Lo usan ${n}`, details: 'Detalles', close: 'Cerrar',
+  nestedShort: '+ Anidado', panelHint: 'Arrastra un nombre sobre un router. En ⋯ están todas las acciones de cada router.', existingShort: '+ Existente', userList: n => `Lo usan ${n}`, details: 'Detalles', close: 'Cerrar',
   models: 'Modelos', servedBy: 'Lo sirve', fit: 'Ajustar', zoomIn: 'Acercar', zoomOut: 'Alejar',
   isolate: 'Solo esto', isolateHint: 'Mostrar solo lo conectado con la selección',
   canvas: 'Grafo de routers. Las flechas desplazan, más y menos hacen zoom, 0 ajusta. Tab llega a los nodos; las flechas pasan de uno a otro.',
@@ -666,14 +666,22 @@ function moveFocus(key, arrow) {
   reveal(next.key);
 }
 
+/** A top router's path is its own lane; anything else is lit wherever it is repeated. */
+function laneOf(id) {
+  const at = G.layout?.grouped ? G.layout.bands.findIndex(b => b.root === id) : -1;
+  return at < 0 ? null : String(at);
+}
+
 /** Light one router's or model's whole path and dim the rest, without rebuilding. */
 function spotlight(id) {
   const world = stageEl();
   if (!world || !G.model) return;
   const lit = id && !document.body.classList.contains('dragging') ? related(G.model, id) : null;
+  const lane = laneOf(id);
+  const here = at => lane === null || at === lane;
   world.classList.toggle('spot', !!lit);
-  for (const el of world.querySelectorAll('[data-node]')) el.classList.toggle('lit', !!lit && lit.nodes.has(el.dataset.node));
-  for (const el of world.querySelectorAll('[data-of]')) el.classList.toggle('lit', !!lit && lit.edges.has(el.dataset.of));
+  for (const el of world.querySelectorAll('[data-node]')) el.classList.toggle('lit', !!lit && lit.nodes.has(el.dataset.node) && here(el.dataset.box.split('/')[0]));
+  for (const el of world.querySelectorAll('[data-of]')) el.classList.toggle('lit', !!lit && lit.edges.has(el.dataset.of) && here(el.dataset.lane));
 }
 
 /** A card, not yet placed: its text decides how tall it has to be. */
@@ -737,7 +745,7 @@ function measure(cards, space) {
 
 function placeNode(el, box, state) {
   const classes = state.selected ? ' selected' : '';
-  const dim = state.lit && !state.lit.nodes.has(box.id) ? ' dim' : '';
+  const dim = state.lit && (!state.lit.nodes.has(box.id) || state.lane !== null && String(box.lane) !== state.lane) ? ' dim' : '';
   const match = state.q && lower(el.querySelector('.node-name').textContent).includes(state.q) ? ' match' : '';
   el.className += `${classes}${dim}${match}`;
   el.dataset.box = box.key;
@@ -780,12 +788,14 @@ function edgesView(model, lit) {
   const weight = e => (lit?.edges.has(e.id) ? 4 : 0) + (e.pending ? 3 : e.state === 'loop' ? 2 : e.state === 'ok' ? 1 : 0);
   for (const l of [...G.layout.links].sort((a, b) => weight(a.edge) - weight(b.edge))) {
     const e = l.edge;
-    const dim = lit && !lit.edges.has(e.id) ? ' dim' : '';
+    const chosen = laneOf(G.selected);
+    const lane = l.from.lane;
+    const dim = lit && (!lit.edges.has(e.id) || chosen !== null && String(lane) !== chosen) ? ' dim' : '';
     const number = e.kind === 'member' ? G.numbers.get(e.from) : 0;
     const colour = number ? hue(number) : 'neutral';
     const classes = `edge ${colour} ${e.state}${e.backup ? ' backup' : ''}${e.pending ? ` pending-${e.pending}` : ''}${G.selected === e.id ? ' selected' : ''}${dim}`;
-    if (e.pending || G.selected === e.id) root.append(svg('path', { d: l.d, class: `halo ${G.selected === e.id ? `selected ${colour}` : e.pending}${dim}`, 'data-of': e.id }));
-    root.append(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${colour})` : undefined }));
+    if (e.pending || G.selected === e.id) root.append(svg('path', { d: l.d, class: `halo ${G.selected === e.id ? `selected ${colour}` : e.pending}${dim}`, 'data-of': e.id, 'data-lane': lane }));
+    root.append(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-lane': lane, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${colour})` : undefined }));
     if (e.kind !== 'member') continue;
     const over = { onpointerenter: ev => { if (ev.pointerType === 'mouse') spotlight(e.id); }, onpointerleave: () => spotlight(null) };
     const text = tagText(e);
@@ -793,7 +803,7 @@ function edgesView(model, lit) {
       const width = tagWidth(e);
       const x = l.start[0] + 6;
       const y = l.start[1];
-      marks.push(svg('g', { class: `tag ${e.state}${e.pending ? ` pending-${e.pending}` : ''}${dim}`, 'data-of': e.id, onclick: () => select(e.id), ...over },
+      marks.push(svg('g', { class: `tag ${e.state}${e.pending ? ` pending-${e.pending}` : ''}${dim}`, 'data-of': e.id, 'data-lane': lane, onclick: () => select(e.id), ...over },
         svg('rect', { x, y: y - 8.5, width, height: 17, rx: 8.5 }),
         svg('text', { x: x + width / 2, y: y + 3.8, 'text-anchor': 'middle' }, text)));
     }
@@ -801,7 +811,7 @@ function edgesView(model, lit) {
     if (l.shared) {
       const x = l.end[0] - (G.narrow ? 11 : 16);
       const y = l.end[1];
-      marks.push(svg('g', { class: `from ${colour}${dim}`, 'data-of': e.id, onclick: () => select(e.id), ...over },
+      marks.push(svg('g', { class: `from ${colour}${dim}`, 'data-of': e.id, 'data-lane': lane, onclick: () => select(e.id), ...over },
         svg('circle', { cx: x, cy: y, r: l.to.inGap < 16 ? 6 : 7.5 }),
         svg('text', { x, y: y + 3.5, 'text-anchor': 'middle' }, String(number))));
     }
@@ -917,7 +927,7 @@ function palette() {
       h('button', { type: 'button', class: 'primary', id: 'panel-new', 'data-key': 'panel-new', onclick: () => pickMember(null) }, icon('plus'), t('newRouter')),
       h('button', { type: 'button', class: 'sheet-close', 'aria-label': t('close'), onclick: () => { G.sheet = null; render(); } }, icon('close'))),
     search,
-    h('p', { class: 'hint' }, t('dragHint')), items);
+    h('p', { class: 'hint' }, t('panelHint')), items);
 }
 
 /* ---- inspector ---- */
@@ -1123,7 +1133,7 @@ function renderGraph() {
       // Each repeat of a shared node is its own element.
       const el = used.has(box.id) ? nodeView(model, model.nodes.get(box.id), about(box.id)) : cards.get(box.id);
       used.add(box.id);
-      return placeNode(el, box, { selected: G.selected === box.id, lit: G.isolate ? null : lit, q });
+      return placeNode(el, box, { selected: G.selected === box.id, lit: G.isolate ? null : lit, lane: laneOf(G.selected), q });
     }));
   world.style.width = `${G.layout.width}px`;
   world.style.height = `${G.layout.height}px`;

@@ -159,7 +159,7 @@ export async function layoutChecks({ page, check, shots }) {
     // Hover lights one path and dims the rest; so does keyboard focus.
     const lit = () => page.run(`(() => {
       const world = document.querySelector('.world');
-      return { spot: world.classList.contains('spot'), lit: [...new Set([...world.querySelectorAll('.node.lit')].map(n => n.dataset.node.split('|')[0]))].sort() };
+      return { spot: world.classList.contains('spot'), lanes: [...new Set([...world.querySelectorAll('.node.lit')].map(n => n.dataset.box.split('/')[0]))], lit: [...new Set([...world.querySelectorAll('.node.lit')].map(n => n.dataset.node.split('|')[0]))].sort() };
     })()`);
     const at = await page.centre('.node[data-node="r:core-router"] .node-main');
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] });
@@ -170,6 +170,7 @@ export async function layoutChecks({ page, check, shots }) {
     const calm = await lit();
     check('hovering a router highlights its whole path and nothing else', () => {
       assert.ok(hover.spot && !calm.spot);
+      assert.deepEqual(hover.lanes, ['0']);
       assert.ok(hover.lit.includes('r:core-router-codex') && !hover.lit.includes('r:core-router-fb') && !hover.lit.some((n) => n.startsWith('m:grok')), hover.lit.join());
     });
 
