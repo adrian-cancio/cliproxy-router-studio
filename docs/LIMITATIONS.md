@@ -145,7 +145,7 @@ In **By router** a lane counts only the chains that started at its router. **Com
 - A request a client sends straight to a nested router gets a dashed lane that starts at that router, 30 s after it was answered: until then its caller's record could still come. A caller that is later than that still moves it, for up to two minutes. One whose record comes later still (a client that takes more than two minutes to read the rest of an answer) is counted on its own, and the request it made stays in the nested router's lane.
 - **Counted in no lane**, with the number shown above the graph:
   - calls to a nested router where every attempt failed and no caller was named: a backup may still be running, so it cannot be told whether a router made them;
-  - levels under a call that got no reply (given up or cut off before an answer), since nothing names the request it made, and other calls for the same name that began meanwhile;
+  - levels under a call that got no reply (given up or cut off before an answer), since nothing names the request it made, and other calls for the same name that began meanwhile. The Go host reports a call the client gave up as a `499` failure, cliproxy-rs as an answer without tokens;
   - calls for which the matching limits were exceeded: 4,096 requests waiting, 1,024 calls without reply remembered, 32 connections or minutes within one waiting request, 64 links within one chain (a loop between routers, or a very long websocket), 4,096 rows of settled counts;
   - calls already running when counting started or was cleared, for names that routers call.
 - Calls that started at a name that is no router are listed as such.

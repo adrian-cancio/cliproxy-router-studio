@@ -154,6 +154,19 @@ try {
     assert.match(said, /2 calls could not be attributed/);
   });
   check('with a lane added the graph still has no overlaps or covered text', () => clean(found, 'chains'));
+  // hang-leaf is under one top router only. Say it was also called directly.
+  await page.run(`(() => { const real = window.fetch; window.fetch = async (url, options) => {
+    const res = await real(url, options);
+    if (!String(url).includes('router-studio/traffic')) return res;
+    const body = await res.json();
+    body.chains.push({ start: 'hang-leaf', provider: 'openai-compatible-fake-anthropic', oauth: false, alias: 'hang-model', model: 'hang-model', ok: 1, failed: 0, latency_ms: 5, last_status: 0, settled: true, sure: true });
+    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  }; })()`);
+  await page.until('document.querySelector(\'.world .lane[data-lane="r:hang-leaf"]\')', 'a lane for hang-leaf');
+  const hang = await page.run('[...document.querySelectorAll(".world .node")].filter(n => n.querySelector(".node-name").textContent.startsWith("hang-")).map(n => n.textContent)');
+  check('a lane for direct calls marks nothing as shared that was not', () => {
+    assert.ok(hang.length === 4 && hang.every((text) => !text.includes('shared')), JSON.stringify(hang));
+  });
 
   await open(1440, { layout: 'combined' });
   const combined = await lanes();

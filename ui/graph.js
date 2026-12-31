@@ -1250,7 +1250,8 @@ function renderGraph() {
   const lanesMode = grouped(full);
   const lanes = lanesOf(model, lanesMode, Traffic.direct);
   const times = new Map();
-  for (const lane of lanes) for (const id of lane.nodes) times.set(id, (times.get(id) || 0) + 1);
+  // A lane for direct calls repeats what is drawn above: that shares nothing.
+  for (const lane of lanes) if (!Traffic.direct.has(lane.root)) for (const id of lane.nodes) times.set(id, (times.get(id) || 0) + 1);
   const reach = reachIn(full, lanes);
   // A lane for direct calls repeats what is drawn above; it switches nothing off.
   const offAnywhere = id => lanes.some((lane, i) => !Traffic.direct.has(lane.root) && lane.nodes.includes(id) && !reach[i].kept.nodes.has(id));
