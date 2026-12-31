@@ -4,10 +4,11 @@
 
 ![The graph view: three top routers over three single-model routers](docs/images/graph.png)
 
-It is an editor, not a router. It declares only the plugin management capability, never sees a model request, and writes only your proxy's own config through the Management API. Remove it and every router keeps working.
+It is an editor, not a router. The plugin declares only the management capability, never sees a model request, and writes only your proxy's own config through the Management API. The one model request the page ever sends is the **Test** button's, when you click it. Remove it and every router keeps working.
 
 - **At a glance:** what each router contains, who shares what, what is switched off (grey), what cannot answer (red) and why.
 - **Edit in place:** create, nest, rename, replace, switch off and delete, from the graph or from a list.
+- **Try it:** a **Test** button on every router and member sends one short request and shows the time it took, or the HTTP status and what kind of failure it was.
 - **Safe to try:** changes are staged, shown as a diff with secrets hidden, refused if the config changed meanwhile, and the last apply can be undone.
 - **Your file stays yours:** comments and unrelated settings are preserved (see the notes on the [Go host](docs/LIMITATIONS.md#saving)).
 - English and Spanish, light and dark, usable on a phone, no external requests.
@@ -149,6 +150,7 @@ The `⋯` button on a router, in the side panel or on its card, has every action
 - **Layout:** *By router* (default) gives each top router its own lane, repeating what is shared. *Combined* draws each thing once.
 - **Who connects what:** follow the colour, or the router's number where several lines meet. Hover to light a whole path.
 - **State** is never only colour: `off` is grey and dashed, `✕` cannot answer, `!` provider off, long dashes `backup`, moving dashes `loop`.
+- **Test:** on a router or a member (in the graph: in the details panel or `⋯`). A dialog says what will be called; nothing is sent until you press **Send test**, and it uses quota. It tests the saved config, signed with the first key in `access.api-keys`, and calls a *name*, so it cannot prove that one particular connection works ([why](docs/LIMITATIONS.md#testing)).
 - **Add a member:** drag a model or router onto a router (on touch, by its handle), or use `+` or `⋯`.
 - **Change or remove:** select a router, connection, model or provider; actions are in the details panel. Removing the last member leaves an empty router that accepts members again.
 - **Move around:** drag, scroll to zoom, `Fit`. With the canvas focused, arrows pan, `+`/`-` zoom, `0` fits. `Ctrl+Z` takes back the last staged step.
@@ -211,6 +213,7 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 | `src/plugin.rs` | C ABI, the plugin's one page and one route |
 | `src/yaml.rs`, `src/config.rs`, `src/edit.rs` | Comment-preserving line edits |
 | `src/model.rs`, `src/diff.rs` | Router tree and warnings; diff with secrets hidden |
+| `ui/probe.js` | The Test button |
 | `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `app.js` |
 
 ## License

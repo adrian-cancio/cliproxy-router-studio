@@ -8,6 +8,7 @@ import { firstRunChecks } from './firstrun.mjs';
 import { graphChecks } from './graph.mjs';
 import { layoutChecks } from './layout.mjs';
 import { memberChecks } from './members.mjs';
+import { probeChecks } from './probe.mjs';
 import { BASE, CLIENT_KEY, CONFIG, DIR, MGMT_KEY, sleep, start } from './harness.mjs';
 
 const shots = path.resolve(process.env.RS_SHOTS || path.join(DIR, '..', 'screenshots'));
@@ -31,7 +32,7 @@ try {
   });
 
   const assets = [];
-  for (const name of ['ui', 'app.js', 'layout.js', 'manage.js', 'graph.js', 'style.css']) assets.push(await (await fetch(`${BASE}/v0/resource/plugins/router-studio/${name}`)).text());
+  for (const name of ['ui', 'app.js', 'layout.js', 'manage.js', 'probe.js', 'graph.js', 'style.css']) assets.push(await (await fetch(`${BASE}/v0/resource/plugins/router-studio/${name}`)).text());
   const noKey = await fetch(`${BASE}/v0/management/router-studio/preview`, { method: 'POST', body: '{}' });
   check('public assets hold no config data and preview needs the key', () => {
     for (const secret of [MGMT_KEY, CLIENT_KEY, 'demo-upstream-key', 'router-main', 'fake-anthropic']) {
@@ -306,6 +307,8 @@ try {
     assert.deepEqual(page.errors.slice(soFar).filter((e) => !/favicon/.test(e)), []);
     assert.deepEqual(page.requests.slice(asked).filter((u) => !u.startsWith(BASE) && !u.startsWith('about:') && !u.startsWith('data:')), []);
   });
+  // Last: it provokes HTTP errors on purpose, and checks its own console and requests.
+  await probeChecks({ page, check, shots });
   console.log(`\n${checks} checks passed. Screenshots in ${shots}`);
 } finally {
   await page?.close();

@@ -933,6 +933,7 @@ function memberRow(e, { depth, model, inherited }) {
   const base = { list: m.list, router: e.router, model: m.name };
   const actions = [
     undefinedName(m) && { id: 'define', label: t('defineIt'), run: () => pickMember(m.name) },
+    probeAction(e.router, m),
     { id: 'toggle', label: m.enabled ? t('disable') : t('enable'), run: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) },
     { id: 'replace', label: t('replaceMore'), run: () => replaceMember(e.router, m) },
     { id: 'remove', label: t('remove'), danger: true, run: () => {
@@ -1051,6 +1052,7 @@ const nodeLink = (id, name, extra) => h('button', { type: 'button', class: 'link
 function memberActions(router, m) {
   const base = { list: m.list, router, model: m.name };
   return h('span', { class: 'row actions' },
+    probeButton(router, m, { class: 'small', 'data-key': `test:${memberId(router, m)}` }),
     h('button', { type: 'button', class: 'small act-member-toggle', 'data-key': `toggle:${memberId(router, m)}`, onclick: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) }, m.enabled ? t('disable') : t('enable')),
     h('button', { type: 'button', class: 'small act-member-replace', 'data-key': `replace:${memberId(router, m)}`, onclick: () => replaceMember(router, m) }, t('replaceMore')),
     h('button', { type: 'button', class: 'small danger act-member-remove', 'data-key': `remove:${memberId(router, m)}`, onclick: () => stage({ op: 'remove_member', ...base }) }, t('remove')));
@@ -1078,6 +1080,7 @@ function inspectRouter(n, model) {
       h('button', { type: 'button', class: 'act-nested', 'data-key': 'act-nested', title: t('menuNested'), onclick: () => newNested(r.name) }, t('nestedShort')),
       h('button', { type: 'button', class: 'act-existing', 'data-key': 'act-existing', title: t('menuExisting'), onclick: () => addExisting(r.name) }, t('existingShort'))),
     h('div', { class: 'row' },
+      probeButton(r.name, null, { 'data-key': 'act-test' }),
       r.members.length > 0 && h('button', { type: 'button', class: 'act-toggle', 'data-key': 'act-toggle', onclick: () => stage({ op: 'set_router', router: r.name, enabled: !r.enabled }) }, r.enabled ? t('disable') : t('enable')),
       h('button', { type: 'button', class: 'act-rename', 'data-key': 'act-rename', onclick: () => renameRouter(r.name) }, t('rename')),
       h('button', { type: 'button', class: 'danger act-delete', 'data-key': 'act-delete', onclick: () => deleteRouter(r.name) }, t('del'))),

@@ -407,3 +407,9 @@ details.advanced > .row { margin-top: 6px; }
   }
   .items .grip { padding: 12px 8px; }
 }
+
+/* The outcome of a test: a mark and words, so it does not rest on colour. */
+#probe-result { display: flex; flex-direction: column; gap: 3px; margin: 10px 0 0; }
+#probe-result[data-state="idle"] { display: none; }
+#probe-result[data-state="ok"] strong { color: var(--ok); }
+#probe-result[data-state="fail"] strong { color: var(--bad); }

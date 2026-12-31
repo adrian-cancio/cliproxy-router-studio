@@ -26,6 +26,7 @@ export async function launch(dir) {
   const waiting = new Map();
   const errors = [];
   const requests = [];
+  const listeners = new Map();
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.id) {
@@ -37,6 +38,7 @@ export async function launch(dir) {
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(JSON.stringify(m.params.args));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(`${m.params.entry.text} ${m.params.entry.url || ''}`);
     if (m.method === 'Network.requestWillBeSent') requests.push(m.params.request.url);
+    listeners.get(m.method)?.(m.params);
   };
   const send = (method, params = {}) => new Promise((resolve, reject) => {
     waiting.set(++id, { resolve, reject });
@@ -124,6 +126,8 @@ export async function launch(dir) {
     },
     errors,
     requests,
+    /** Hear a DevTools event; one listener each, `null` to stop. */
+    on: (method, listener) => (listener ? listeners.set(method, listener) : listeners.delete(method)),
     run,
     until,
     idle,

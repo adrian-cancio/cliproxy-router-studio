@@ -295,6 +295,7 @@ function routerActions(name, parent) {
     { id: 'nested', label: t('menuNested'), run: () => newNested(r.name) },
     { id: 'existing', label: t('menuExisting'), run: () => addExisting(r.name) },
     { id: 'into', label: t('menuInto'), run: () => addName(r.name, true) },
+    probeAction(r.name),
     { id: 'rename', label: t('menuRename'), run: () => renameRouter(r.name) },
     r.members.length > 0 && { id: 'toggle', label: r.enabled ? t('disable') : t('enable'), run: () => stage({ op: 'set_router', router: r.name, enabled: !r.enabled }) },
     inParent?.length && {
