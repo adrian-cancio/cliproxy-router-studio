@@ -515,6 +515,7 @@ function routerNode(router, path, byName, nested = false) {
         loops && badge('cycle', t('cycleBadge')),
         h('span', { class: 'muted break' }, [listLabel(m.list), ...m.sources.filter(s => m.status !== 'upstream' && s !== `login:${m.list.channel}`)].join(' · '), m.priority ? ` · ${t('priority')} ${m.priority}` : ''),
         h('span', { class: 'spacer' }),
+        trafficNote(router.name, m),
         probeButton(router.name, m, { class: 'small' }),
         h('button', { class: 'small act-member-toggle', onclick: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) }, m.enabled ? t('disable') : t('enable')),
         h('button', { class: 'small act-member-replace', onclick: () => replaceMember(router.name, m) }, t('replaceMore')),
@@ -617,7 +618,7 @@ function render() {
   const bar = $('bar');
   bar.hidden = !preview || (!ops.length && !undo);
   bar.replaceChildren();
-  if (!preview) { $('app').replaceChildren(); return; }
+  if (!preview) { $('app').replaceChildren(); trafficSync(); return; }
   if (ops.length) {
     bar.append(h('span', {}, T[lang].pending(ops.length)),
       h('button', { class: 'primary', id: 'review', onclick: applyStaged }, t('review')),
@@ -632,6 +633,7 @@ function render() {
   const focused = document.activeElement?.dataset?.key;
   const inDetails = !!document.activeElement?.closest?.('#inspector');
   const caret = document.activeElement?.selectionStart;
+  trafficSync();
   if (graph) renderGraph();
   else renderList();
   if (focused) {

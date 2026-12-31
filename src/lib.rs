@@ -1,5 +1,6 @@
-//! Router Studio: a management-only CLIProxy plugin. It serves a page and one
-//! authenticated preview route. It never sees a model request.
+//! Router Studio: a CLIProxy management plugin. It serves a page and authenticated
+//! preview and traffic routes. Unless live traffic is turned on it never sees a model
+//! request; with it, only the host's usage record after each one.
 
 pub mod api;
 pub mod config;
@@ -8,4 +9,5 @@ pub mod edit;
 pub mod fallback;
 pub mod model;
 mod plugin;
+pub mod traffic;
 pub mod yaml;

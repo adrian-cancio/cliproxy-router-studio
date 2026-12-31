@@ -45,6 +45,8 @@ pub struct Group {
     pub name: String,
     pub base_url: String,
     pub points_here: bool,
+    /// Names asked as `prefix/name` reach this group too.
+    pub prefix: String,
     pub disabled: bool,
     pub priority: i64,
     /// False when the group is written in a style this editor cannot change.
@@ -104,6 +106,8 @@ pub struct Settings {
     pub force_model_prefix: bool,
     /// How many credentials one request may try; 0 is no limit.
     pub max_retry_credentials: i64,
+    /// This plugin's own `traffic` switch, as the config has it.
+    pub traffic: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -200,6 +204,7 @@ fn provider_groups(root: &Node, origin: &Origin) -> Vec<Group> {
                 index,
                 name: g.text("name"),
                 points_here: points_here(&url, root, origin),
+                prefix: g.text("prefix"),
                 base_url: public_url(&url),
                 disabled: g.flag("disabled"),
                 priority: g.int("priority").unwrap_or(0),
@@ -785,6 +790,9 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
             .and_then(|r| r.get("retry"))
             .and_then(|r| r.int("max-retry-credentials"))
             .unwrap_or(0),
+        traffic: root
+            .path(&["plugins", "configs", "router-studio"])
+            .is_some_and(|c| c.flag("traffic")),
     };
     let mut channels: BTreeSet<String> = root
         .path(&config::OAUTH)

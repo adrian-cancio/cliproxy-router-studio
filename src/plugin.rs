@@ -1,6 +1,6 @@
 //! CLIProxy native plugin ABI v1: C entry point and JSON envelopes.
 
-use crate::api;
+use crate::{api, traffic};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
@@ -17,6 +17,8 @@ const MANAGE: &str = include_str!("../ui/manage.js");
 const FALLBACK: &str = include_str!("../ui/fallback.js");
 const PROBE: &str = include_str!("../ui/probe.js");
 const LIVE: &str = include_str!("../ui/live.js");
+const TRAFFIC_SCRIPT: &str = include_str!("../ui/traffic.js");
+const TRAFFIC_STYLE: &str = include_str!("../ui/traffic.css");
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
                    img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
@@ -95,7 +97,10 @@ unsafe extern "C" fn free_buffer(ptr: *mut c_void, len: usize) {
     }
 }
 
-unsafe extern "C" fn shutdown() {}
+unsafe extern "C" fn shutdown() {
+    // An unloaded plugin may be loaded again without a new process.
+    traffic::forget();
+}
 
 fn ok(result: Value) -> Value {
     json!({"ok": true, "result": result})
@@ -119,7 +124,12 @@ fn http(status: u16, content_type: &str, body: &[u8]) -> Value {
     }))
 }
 
-fn registration() -> Value {
+fn registration(request: &[u8]) -> Value {
+    let mut capabilities = json!({"management_api": true});
+    // Declared only when asked for: otherwise the host sends no record at all.
+    if traffic::register(request) {
+        capabilities["usage_plugin"] = true.into();
+    }
     ok(json!({
         // Schema 6: the host passes response bodies through without HTML-escaping.
         "schema_version": 6,
@@ -129,9 +139,9 @@ fn registration() -> Value {
             "Author": "Adrián Cancio",
             "GitHubRepository": env!("CARGO_PKG_REPOSITORY"),
             "Logo": "",
-            "ConfigFields": [],
+            "ConfigFields": [traffic::config_field()],
         },
-        "capabilities": {"management_api": true},
+        "capabilities": capabilities,
     }))
 }
 
@@ -171,6 +181,17 @@ fn handle(request: &[u8]) -> Value {
     let resource = |name: &str| path == format!("/v0/resource/plugins/{ID}/{name}");
     if method == "POST" && path == format!("/v0/management/{ID}/preview") {
         preview(&request)
+    } else if method == "POST" && path == format!("/v0/management/{ID}/traffic") {
+        let report = traffic::answer(&request).to_string();
+        http(200, "application/json; charset=utf-8", report.as_bytes())
+    } else if resource("traffic.js") {
+        http(
+            200,
+            "text/javascript; charset=utf-8",
+            TRAFFIC_SCRIPT.as_bytes(),
+        )
+    } else if resource("traffic.css") {
+        http(200, "text/css; charset=utf-8", TRAFFIC_STYLE.as_bytes())
     } else if resource("ui") {
         http(200, "text/html; charset=utf-8", PAGE.as_bytes())
     } else if resource("style.css") {
@@ -196,9 +217,17 @@ fn handle(request: &[u8]) -> Value {
 
 fn dispatch(method: &str, request: &[u8]) -> Value {
     match method {
-        "plugin.register" | "plugin.reconfigure" => registration(),
+        "plugin.register" | "plugin.reconfigure" => registration(request),
+        // After a request is over; the store drops it unless traffic is on.
+        "usage.handle" => {
+            traffic::usage(request);
+            ok(json!({}))
+        }
         "management.register" => ok(json!({
-            "routes": [{"Method": "POST", "Path": format!("/{ID}/preview")}],
+            "routes": [
+                {"Method": "POST", "Path": format!("/{ID}/preview")},
+                {"Method": "POST", "Path": format!("/{ID}/traffic")},
+            ],
             "resources": [
                 {"Path": "/ui", "Menu": "Router Studio", "Description": "Visual router editor"},
                 {"Path": "/style.css"},
@@ -209,6 +238,8 @@ fn dispatch(method: &str, request: &[u8]) -> Value {
                 {"Path": "/fallback.js"},
                 {"Path": "/probe.js"},
                 {"Path": "/live.js"},
+                {"Path": "/traffic.js"},
+                {"Path": "/traffic.css"},
             ],
         })),
         "management.handle" => handle(request),
@@ -219,14 +250,19 @@ fn dispatch(method: &str, request: &[u8]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
     fn body(reply: &Value) -> String {
         let raw = reply["result"]["Body"].as_str().unwrap_or_default();
         String::from_utf8(STANDARD.decode(raw).unwrap()).unwrap()
     }
 
+    /// The traffic switch is one per process, and registering sets it.
+    static SWITCH: Mutex<()> = Mutex::new(());
+
     #[test]
     fn declares_management_only() {
+        let _one_at_a_time = SWITCH.lock().unwrap();
         let caps = &dispatch("plugin.register", b"{}")["result"]["capabilities"];
         assert_eq!(*caps, json!({"management_api": true}));
         for method in [
@@ -237,6 +273,77 @@ mod tests {
         ] {
             assert_eq!(dispatch(method, b"{}")["ok"], false, "{method}");
         }
+    }
+
+    fn register(config: &str) -> Value {
+        let request = json!({"config_yaml": STANDARD.encode(config), "schema_version": 6});
+        dispatch("plugin.register", request.to_string().as_bytes())["result"].clone()
+    }
+
+    fn traffic(body: Value) -> Value {
+        let req = json!({
+            "Method": "POST",
+            "Path": format!("/v0/management/{ID}/traffic"),
+            "Body": STANDARD.encode(body.to_string()),
+        });
+        let reply = dispatch("management.handle", req.to_string().as_bytes());
+        assert_eq!(reply["result"]["StatusCode"], 200);
+        serde_json::from_str(&self::body(&reply)).unwrap()
+    }
+
+    #[test]
+    fn live_traffic_is_opt_in() {
+        let _one_at_a_time = SWITCH.lock().unwrap();
+        let record = json!({"Provider": "p", "AuthType": "apikey", "Alias": "a", "Model": "m"});
+        let send = || dispatch("usage.handle", record.to_string().as_bytes());
+        for off in [
+            "",
+            "enabled: true\n",
+            "traffic: false\n",
+            "traffic: yes please\n",
+        ] {
+            let caps = register(off)["capabilities"].clone();
+            assert_eq!(caps, json!({"management_api": true}), "{off:?}");
+            assert_eq!(send()["ok"], true);
+            let report = traffic(json!({}));
+            assert_eq!(
+                (&report["enabled"], &report["rows"]),
+                (&json!(false), &json!([]))
+            );
+        }
+        let on = register("enabled: true\ntraffic: true\n");
+        // Usage records come after a request is over. Nothing here sits in its path.
+        assert_eq!(
+            on["capabilities"],
+            json!({"management_api": true, "usage_plugin": true})
+        );
+        assert_eq!(on["metadata"]["ConfigFields"][0]["Name"], "traffic");
+        assert_eq!(on["metadata"]["ConfigFields"][0]["Type"], "boolean");
+        for method in [
+            "model.route",
+            "request.intercept_before",
+            "response.intercept_after",
+        ] {
+            assert_eq!(dispatch(method, b"{}")["ok"], false, "{method}");
+        }
+        assert_eq!(send()["ok"], true);
+        let report = traffic(json!({"minutes": 5}));
+        assert_eq!(
+            (&report["minutes"], &report["rows"][0]["ok"]),
+            (&json!(5), &json!(1))
+        );
+        assert_eq!(traffic(json!({"clear": true}))["rows"], json!([]));
+        send();
+        register("traffic: false\n");
+        register("traffic: true\n");
+        assert_eq!(traffic(json!({}))["rows"], json!([]));
+        // Unloading the plugin forgets too.
+        send();
+        // SAFETY: takes no arguments and touches only the counters.
+        unsafe { shutdown() };
+        register("traffic: true\n");
+        assert_eq!(traffic(json!({}))["rows"], json!([]));
+        register("");
     }
 
     #[test]
@@ -250,6 +357,8 @@ mod tests {
             ("fallback.js", "text/javascript"),
             ("probe.js", "text/javascript"),
             ("live.js", "text/javascript"),
+            ("traffic.js", "text/javascript"),
+            ("traffic.css", "text/css"),
             ("style.css", "text/css"),
         ] {
             let req = json!({"Method": "GET", "Path": format!("/v0/resource/plugins/{ID}/{name}")});

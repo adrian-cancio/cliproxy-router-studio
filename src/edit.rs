@@ -52,6 +52,9 @@ pub enum Op {
         router: String,
         drop_references: Vec<usize>,
     },
+    SetTraffic {
+        enabled: bool,
+    },
     CreateGroup {
         name: String,
         base_url: String,
@@ -158,6 +161,7 @@ fn change(text: &mut Text, op: &Op) -> Result<(), String> {
             logins,
             base_url,
         } => fallback::set_levels(text, router, levels, groups, logins, base_url),
+        Op::SetTraffic { enabled } => set_traffic(text, *enabled),
     }
 }
 
@@ -682,6 +686,19 @@ fn map_end(text: &Text, node: &Node, col: usize) -> usize {
     end
 }
 
+/// Remove an empty `{}`, `[]` or null written after a key, keeping any comment.
+/// The recorded end of a flow node runs past that comment, so find its bracket.
+fn drop_empty(text: &mut Text, node: &Node) {
+    let line = &text.lines[node.line];
+    let a = byte_col(line, node.col);
+    let b = if node.flow {
+        line[a..].find(['}', ']']).map_or(line.len(), |i| a + i + 1)
+    } else {
+        byte_col(line, node.end_col)
+    };
+    text.lines[node.line] = format!("{}{}", line[..a].trim_end(), &line[b..]);
+}
+
 /// Create `path` as nested block mappings where missing, with `leaf` under the last key.
 fn ensure_path(text: &mut Text, path: &[&str], leaf: &[String]) -> Result<(), String> {
     let root = text.parse()?;
@@ -723,9 +740,7 @@ fn ensure_path(text: &mut Text, path: &[&str], leaf: &[String]) -> Result<(), St
         text.footer_start()
     } else if empty {
         if node.flow {
-            let line = &text.lines[node.line];
-            let (a, b) = (byte_col(line, node.col), byte_col(line, node.end_col));
-            text.lines[node.line] = format!("{}{}", line[..a].trim_end(), &line[b..]);
+            drop_empty(text, node);
         }
         key_line + 1
     } else {
@@ -892,5 +907,79 @@ pub(crate) fn set_group(
     if let Some(p) = priority {
         set_field(text, group, "priority", &p.to_string())?;
     }
+    Ok(())
+}
+
+/// `plugins.configs.router-studio.traffic`: the opt-in for counting live traffic.
+fn set_traffic(text: &mut Text, enabled: bool) -> Result<(), String> {
+    const PATH: [&str; 3] = ["plugins", "configs", "router-studio"];
+    const INLINE: &str =
+        "the router-studio settings are written inline; rewrite them in block style";
+    let root = text.parse()?;
+    let entry = root
+        .path(&PATH[..2])
+        .and_then(|configs| configs.entry(PATH[2]));
+    let line = format!("traffic: {enabled}");
+    let Some((key, node)) = entry else {
+        if !enabled {
+            return Ok(());
+        }
+        // This page is served by the plugin, so its new entry says it is on.
+        return ensure_path(text, &PATH, &["enabled: true".into(), line]);
+    };
+    if node.anchored || matches!(node.kind, Kind::Alias) {
+        return Err("this section uses YAML anchors; edit it by hand".into());
+    }
+    if let Some((name, value)) = node.entry("traffic") {
+        if node.flow {
+            return Err(INLINE.into());
+        }
+        // Nothing, or a written null: the parser's columns for it are not the value's.
+        if value.is_null() && !value.anchored {
+            if !enabled {
+                return Ok(());
+            }
+            let old = &text.lines[name.line];
+            let after = byte_col(old, name.col);
+            let colon = old[after..]
+                .find(':')
+                .map(|i| after + i)
+                .ok_or("cannot find the traffic setting")?;
+            let note = old[colon..]
+                .find(" #")
+                .map_or("", |i| &old[colon + i..])
+                .to_owned();
+            text.lines[name.line] = format!("{} {enabled}{note}", &old[..=colon]);
+            return Ok(());
+        }
+        if value.anchored || value.end_line != value.line || matches!(value.kind, Kind::Alias) {
+            return Err("traffic is written in a way that must be edited by hand".into());
+        }
+        if value.as_str() == Some(if enabled { "true" } else { "false" }) {
+            return Ok(());
+        }
+        let old = &text.lines[value.line];
+        let (a, b) = (byte_col(old, value.col), byte_col(old, value.end_col));
+        let gap = if old[..a].ends_with(':') { " " } else { "" };
+        text.lines[value.line] = format!("{}{gap}{enabled}{}", &old[..a], &old[b..]);
+        return Ok(());
+    }
+    if !enabled {
+        return Ok(());
+    }
+    let pad;
+    let at;
+    if node.is_null() || node.flow && node.entries().is_empty() {
+        // Drop a written `{}` or `~`, keeping any comment after it.
+        if node.line == key.line && node.end_col > node.col {
+            drop_empty(text, node);
+        }
+        (pad, at) = (key.col + 2, key.line + 1);
+    } else if node.flow || !matches!(node.kind, Kind::Map(_)) {
+        return Err(INLINE.into());
+    } else {
+        (pad, at) = (node.col, map_end(text, node, node.col));
+    }
+    text.lines.insert(at, format!("{:pad$}{line}", ""));
     Ok(())
 }
