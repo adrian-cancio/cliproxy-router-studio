@@ -11,6 +11,7 @@ fn inventory() -> Inventory {
     let file = |provider: &str, models: &[&str]| AuthFile {
         provider: provider.into(),
         disabled: false,
+        priority: 0,
         models: models.iter().map(|m| (*m).to_string()).collect(),
     };
     Inventory {
@@ -735,6 +736,7 @@ fn a_member_router_that_cannot_answer_is_not_reported_as_disabled() {
                 files: vec![AuthFile {
                     provider: "claude".into(),
                     disabled: true,
+                    priority: 0,
                     models: Vec::new(),
                 }],
                 catalogs: Default::default(),

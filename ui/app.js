@@ -7,7 +7,7 @@ const T = {
     routers: 'Routers', noRouters: 'No routers yet. Create one with “New router”.',
     groups: 'Provider groups (OpenAI-compatible)', noGroups: 'No groups yet.',
     routing: 'Proxy routing settings (read-only here)',
-    routingHint: 'Members of one router rotate in turn, whatever the strategy. The strategy picks between credentials, not between members. There is no per-member weight and no ordered fallback inside a router.',
+    routingHint: 'Members stored in the same list take turns, whatever the strategy. There is no per-member weight. To say which member goes first and which is only a backup, use “Backup order” on the router.',
     strategy: 'Strategy', affinity: 'Session affinity', yes: 'on', no: 'off',
     newWarnings: 'These changes add warnings:', warnings: 'Warnings', noWarnings: 'No problems found.',
     newRouter: 'New router', addMember: 'Add member', members: 'members', name: 'Name', where: 'Stored in', model: 'Model', add: 'Add', create: 'Create',
@@ -56,7 +56,7 @@ const T = {
     routers: 'Routers', noRouters: 'Aún no hay routers. Crea uno con «Nuevo router».',
     groups: 'Grupos de proveedor (compatibles con OpenAI)', noGroups: 'Aún no hay grupos.',
     routing: 'Ajustes de enrutado del proxy (aquí solo lectura)',
-    routingHint: 'Los miembros de un router rotan por turnos, sea cual sea la estrategia. La estrategia elige entre credenciales, no entre miembros. No existe peso por miembro ni orden de reserva dentro de un router.',
+    routingHint: 'Los miembros guardados en la misma lista se turnan, sea cual sea la estrategia. No existe peso por miembro. Para decir qué miembro va primero y cuál es solo un respaldo, usa «Orden de respaldo» en el router.',
     strategy: 'Estrategia', affinity: 'Afinidad de sesión', yes: 'activada', no: 'desactivada',
     newWarnings: 'Estos cambios añaden avisos:', warnings: 'Avisos', noWarnings: 'No se han encontrado problemas.',
     newRouter: 'Nuevo router', addMember: 'Añadir miembro', members: 'miembros', name: 'Nombre', where: 'Se guarda en', model: 'Modelo', add: 'Añadir', create: 'Crear',
@@ -175,7 +175,7 @@ async function loadInventory(channels) {
     try {
       models = ((await getJson(`${MGMT}/auth-files/models?name=${encodeURIComponent(f.name)}`)).models || []).map(m => m.id);
     } catch (e) { if (e.status === 401) throw e; }
-    files.push({ provider: f.provider || f.type || '', disabled: !!f.disabled, models });
+    files.push({ provider: f.provider || f.type || '', disabled: !!f.disabled, priority: Number(f.priority) || 0, models });
   }
   const catalogs = {};
   for (const c of new Set([...channels, ...files.map(f => f.provider)])) {
@@ -380,6 +380,7 @@ function applyStaged() {
     const yes = await dialog(t('diffTitle'), [
       legacy ? h('p', {}, t('migrate')) : '',
       added.length ? h('div', { id: 'new-warnings' }, h('strong', {}, t('newWarnings')), warningList(added)) : '',
+      ...orderReview(next.view),
       ...diffView(next.diff),
     ], t('apply'));
     if (yes) await save(next, 'saved');
@@ -489,13 +490,15 @@ function routerNode(router, path, byName, nested = false) {
     nested ? h('span', { class: 'muted' }, t('members')) : h('span', { class: 'name' }, router.name),
     badge(!router.enabled ? 'router-disabled' : router.usable ? 'router' : 'no-usable', !router.members.length ? t('emptyRouter') : router.enabled && !router.usable ? t('cannot') : T[lang].usable(router.usable, router.members.length)),
     !router.enabled && badge('router-disabled', t('routerOff')),
-    router.in_cycle && badge('cycle', t('cycleBadge'))));
+    router.in_cycle && badge('cycle', t('cycleBadge')),
+    levelsOf(router).length > 1 && badge('backup', T[lang].backups(levelsOf(router).length - 1))));
   details.append(h('div', { class: 'row' },
     h('button', { class: 'small act-nested', onclick: () => newNested(router.name) }, t('nestedShort')),
     h('button', { class: 'small act-existing', onclick: () => addExisting(router.name) }, t('existingShort')),
     // An empty router has nothing to switch.
     router.members.length > 0 && h('button', { class: 'small act-toggle', onclick: () => stage({ op: 'set_router', router: router.name, enabled: !router.enabled }) }, router.enabled ? t('disable') : t('enable')),
     h('button', { class: 'small act-rename', onclick: () => renameRouter(router.name) }, t('rename')),
+    levelsOf(router).length > 0 && h('button', { class: 'small act-levels', onclick: () => editLevels(router.name) }, t('menuLevels')),
     h('button', { class: 'small danger act-delete', onclick: () => deleteRouter(router.name) }, t('del'))));
   details.append(h('ul', { class: 'members' }, router.members.map(m => {
     const base = { list: m.list, router: router.name, model: m.name };

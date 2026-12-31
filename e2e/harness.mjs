@@ -97,6 +97,8 @@ ${fake('fake-anthropic', [['claude-demo', 'fake-claude']])}${fake('fake-google',
 /** A fake OpenAI-compatible upstream that answers with the model it was asked for. */
 function upstream() {
   const failing = new Set();
+  // Status to answer for a model, when a plain failure is not enough.
+  const answers = new Map();
   const seen = [];
   const server = http.createServer((req, res) => {
     let body = '';
@@ -105,16 +107,16 @@ function upstream() {
       let model = '';
       try { model = JSON.parse(body).model; } catch { /* not a chat request */ }
       seen.push(model);
-      const status = failing.has(model) ? 500 : 200;
+      const status = answers.get(model) ?? (failing.has(model) ? 500 : 200);
       res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(status === 500 ? { error: { message: 'fake failure' } } : {
+      res.end(JSON.stringify(status !== 200 ? { error: { message: 'fake failure' } } : {
         id: 'demo', object: 'chat.completion', created: 0, model,
         choices: [{ index: 0, message: { role: 'assistant', content: model }, finish_reason: 'stop' }],
         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
       }));
     });
   });
-  return { server, failing, seen };
+  return { server, failing, answers, seen };
 }
 
 export async function start(custom, { plugin = true } = {}) {

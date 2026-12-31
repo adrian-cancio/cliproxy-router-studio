@@ -407,3 +407,16 @@ details.advanced > .row { margin-top: 6px; }
   }
   .items .grip { padding: 12px 8px; }
 }
+
+/* Backup order: one box per level; backups are dashed, and named. */
+.levels { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.level { border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.level.backup { border-style: dashed; }
+.level ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.level ul li { padding: 5px 0; border-top: 1px solid var(--line); }
+.level select.place { max-width: 100%; }
+.order > button { margin-bottom: 4px; }
+.plan ul, .behaviour ul { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; }
+.plan h3, .behaviour h3 { margin: 12px 0 4px; }
+dialog > label > .row > select { flex: 1; min-width: 0; color: var(--fg); font-size: 14.5px; }
+#no-backup { align-self: flex-start; }

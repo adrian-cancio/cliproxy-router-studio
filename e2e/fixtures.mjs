@@ -9,6 +9,18 @@ const compat = { kind: 'compat', group: 0 };
 const login = (channel) => ({ kind: 'oauth', channel });
 const off = (router, model) => ({ op: 'set_member', list: compat, router, model, enabled: false });
 const on = (router, model) => ({ op: 'set_member', list: compat, router, model, enabled: true });
+/** A `set_levels` step: `arrange` gets the members in use, first choice first. */
+const order = (router, arrange) => (view) => {
+  const members = view.routers.find((r) => r.name === router).members
+    .filter((m) => m.enabled && m.status !== 'ignored' && !(m.list.kind === 'compat' && view.groups[m.list.group].disabled))
+    .sort((a, b) => b.priority - a.priority)
+    .map((m) => ({ list: m.list, model: m.name }));
+  return [{
+    op: 'set_levels', router, base_url: `http://127.0.0.1:${PORT}/v1`,
+    groups: view.groups.filter((g) => g.points_here && g.editable && !g.disabled).map((g) => g.index),
+    levels: arrange(members).filter((level) => level.length),
+  }];
+};
 const steps = [
   ['add', [{ op: 'add_member', list: compat, router: 'core-router', model: 'grok-4.7' }]],
   ['disable member', [{ op: 'set_member', list: compat, router: 'core-router', model: 'core-router-gemini', enabled: false }]],
@@ -34,6 +46,11 @@ const steps = [
   ['rename an empty router', [{ op: 'rename_router', router: 'brain', to: 'claude-pool', references: [0] }]],
   ['fill it again', [{ op: 'add_member', list: login('claude'), router: 'claude-pool', model: 'claude-sonnet-5' }]],
   ['delete an empty router', [{ op: 'delete_router', router: 'core-router-gemini', drop_references: [0] }]],
+  // Backup order, computed from the members there are by then.
+  ['backup order', order('core-router-fb', ([first, ...rest]) => [[first], rest])],
+  ['reorder backups', order('core-router-fb', (all) => [[all.at(-1)], [all[0]], all.slice(1, -1)])],
+  ['no backup', order('core-router-fb', (all) => [all])],
+  ['a new backup for a login', order('claude-pool', (all) => [all, [{ model: 'grok-4.7' }]])],
 ];
 const comments = (t) => t.split('\n').filter((l) => l.includes('#')).map((l) => l.slice(l.indexOf('#')).trim()).sort();
 const lines = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
@@ -80,10 +97,13 @@ for (const [label, config, plan] of [
     const head = await proxy.api(url);
     const host = head.headers.get('x-cpa-version');
     console.log(`# ${label} on ${host}`);
-    for (const [name, ops] of plan) {
+    for (const [name, step] of plan) {
       const res = await proxy.api(url);
       const yaml = await res.text();
       const disk = await (await proxy.api('/v0/management/config.yaml')).text();
+      const ops = typeof step !== 'function' ? step : step((await (await proxy.api('/v0/management/router-studio/preview', {
+        method: 'POST', body: JSON.stringify({ yaml }),
+      })).json()).view);
       const preview = await (await proxy.api('/v0/management/router-studio/preview', {
         method: 'POST', body: JSON.stringify({ yaml, disk, host_version: host, ops }),
       })).json();

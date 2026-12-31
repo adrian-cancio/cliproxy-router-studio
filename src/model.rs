@@ -23,6 +23,9 @@ pub struct AuthFile {
     pub provider: String,
     #[serde(default)]
     pub disabled: bool,
+    /// The login's own priority; 0 unless its file sets one.
+    #[serde(default)]
+    pub priority: i64,
     #[serde(default)]
     pub models: Vec<String>,
 }
@@ -99,6 +102,8 @@ pub struct Settings {
     pub session_affinity: bool,
     pub session_affinity_ttl: String,
     pub force_model_prefix: bool,
+    /// How many credentials one request may try; 0 is no limit.
+    pub max_retry_credentials: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -280,6 +285,17 @@ fn sources(
 struct Raw {
     name: String,
     members: Vec<Member>,
+}
+
+/// The priority the proxy reads for a login channel: its best enabled account's.
+fn login_priority(channel: &str, inventory: &Inventory) -> i64 {
+    inventory
+        .files
+        .iter()
+        .filter(|f| !f.disabled && f.provider.eq_ignore_ascii_case(channel))
+        .map(|f| f.priority)
+        .max()
+        .unwrap_or(0)
 }
 
 /// The status of a model offered by a login channel's alias.
@@ -507,7 +523,8 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
                     if e.enabled && !claimed.insert(key.clone()) {
                         status = "ignored";
                     }
-                    (status, 0, vec![login_label(channel)])
+                    let priority = login_priority(channel, inventory);
+                    (status, priority, vec![login_label(channel)])
                 }
                 ListRef::Compat { group } => {
                     let g = &groups[*group];
@@ -764,6 +781,10 @@ pub fn analyze(text: &Text, inventory: &Inventory, origin: &Origin) -> Result<Vi
         session_affinity: routing.is_some_and(|r| r.flag("session-affinity")),
         session_affinity_ttl: text_of("session-affinity-ttl"),
         force_model_prefix: routing.is_some_and(|r| r.flag("force-model-prefix")),
+        max_retry_credentials: routing
+            .and_then(|r| r.get("retry"))
+            .and_then(|r| r.int("max-retry-credentials"))
+            .unwrap_or(0),
     };
     let mut channels: BTreeSet<String> = root
         .path(&config::OAUTH)
