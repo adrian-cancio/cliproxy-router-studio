@@ -2,8 +2,10 @@
 //! so comments and unrelated settings survive byte for byte.
 
 use crate::config::{self, COMPAT, Entry, ListRef, OAUTH};
+use crate::fallback::{self, Pick};
 use crate::yaml::{self, Kind, Node, Text, byte_col, indent_of, scalar};
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// Comment markers: a member disabled on its own, or because its router was disabled.
 const OFF: &str = "# ";
@@ -60,9 +62,32 @@ pub enum Op {
         disabled: Option<bool>,
         priority: Option<i64>,
     },
+    /// Put a router's members into backup levels, best first; see [`crate::fallback`].
+    SetLevels {
+        router: String,
+        levels: Vec<Vec<Pick>>,
+        /// Enabled, editable groups that call this proxy.
+        groups: Vec<usize>,
+        /// Priority of each login channel, where it is not 0.
+        #[serde(default)]
+        logins: BTreeMap<String, i64>,
+        base_url: String,
+    },
 }
 
 pub fn apply(text: &mut Text, op: &Op) -> Result<(), String> {
+    let mut mended = text.clone();
+    config::mend(&mut mended)?;
+    let before = mended.lines.clone();
+    change(&mut mended, op)?;
+    // An edit with nothing to do leaves the file as it was.
+    if mended.lines != before {
+        *text = mended;
+    }
+    Ok(())
+}
+
+fn change(text: &mut Text, op: &Op) -> Result<(), String> {
     match op {
         Op::AddMember {
             list,
@@ -126,10 +151,17 @@ pub fn apply(text: &mut Text, op: &Op) -> Result<(), String> {
             disabled,
             priority,
         } => set_group(text, *group, *disabled, *priority),
+        Op::SetLevels {
+            router,
+            levels,
+            groups,
+            logins,
+            base_url,
+        } => fallback::set_levels(text, router, levels, groups, logins, base_url),
     }
 }
 
-fn check_name(name: &str) -> Result<(), String> {
+pub(crate) fn check_name(name: &str) -> Result<(), String> {
     if name.trim() != name
         || name.is_empty()
         || name.len() > 200
@@ -142,11 +174,11 @@ fn check_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
-fn matching(
+pub(crate) fn matching(
     text: &Text,
     list: &ListRef,
     pick: impl Fn(&Entry) -> bool,
@@ -191,7 +223,7 @@ fn guard(value: &Node) -> Result<(), String> {
 }
 
 /// Turn `key: [a, b]` or `key: []` into block style so lines can be edited.
-fn to_block(text: &mut Text, list: &ListRef) -> Result<(), String> {
+pub(crate) fn to_block(text: &mut Text, list: &ListRef) -> Result<(), String> {
     let root = text.parse()?;
     let (key, value) = config::slot(&root, list).ok_or("list not found")?;
     guard(value)?;
@@ -230,7 +262,7 @@ fn to_block(text: &mut Text, list: &ListRef) -> Result<(), String> {
 }
 
 /// A list with no active item must read as `[]`, not as null.
-fn settle(text: &mut Text, list: &ListRef) -> Result<(), String> {
+pub(crate) fn settle(text: &mut Text, list: &ListRef) -> Result<(), String> {
     let root = text.parse()?;
     let Some((key, value)) = config::slot(&root, list) else {
         return Ok(());
@@ -271,7 +303,12 @@ fn entry_lines(oauth: bool, flow: bool, pad: &str, model: &str, router: &str) ->
         .collect()
 }
 
-fn add_member(text: &mut Text, list: &ListRef, router: &str, model: &str) -> Result<(), String> {
+pub(crate) fn add_member(
+    text: &mut Text,
+    list: &ListRef,
+    router: &str,
+    model: &str,
+) -> Result<(), String> {
     check_name(router)?;
     check_name(model)?;
     let oauth = matches!(list, ListRef::Oauth { .. });
@@ -430,7 +467,7 @@ fn disable(text: &mut Text, list: &ListRef, e: &Entry, marker: &str) -> Result<(
     if item.anchored {
         return Err("this entry uses a YAML anchor; edit it by hand".into());
     }
-    let (start, end, dash) = yaml::item_range(text, item)?;
+    let (start, end, dash) = config::entry_range(text, item)?;
     if text.lines[start].chars().take(dash).any(|c| c != ' ') {
         return Err("this entry shares a line with other content; edit it by hand".into());
     }
@@ -710,7 +747,7 @@ fn ensure_path(text: &mut Text, path: &[&str], leaf: &[String]) -> Result<(), St
     Ok(())
 }
 
-fn ensure_slot(text: &mut Text, list: &ListRef) -> Result<(), String> {
+pub(crate) fn ensure_slot(text: &mut Text, list: &ListRef) -> Result<(), String> {
     let root = text.parse()?;
     if config::slot(&root, list).is_some() {
         return Ok(());
@@ -737,7 +774,7 @@ fn ensure_slot(text: &mut Text, list: &ListRef) -> Result<(), String> {
     }
 }
 
-fn create_group(
+pub(crate) fn create_group(
     text: &mut Text,
     name: &str,
     base_url: &str,
@@ -843,7 +880,7 @@ fn set_field(text: &mut Text, group: usize, field: &str, value: &str) -> Result<
     Ok(())
 }
 
-fn set_group(
+pub(crate) fn set_group(
     text: &mut Text,
     group: usize,
     disabled: Option<bool>,

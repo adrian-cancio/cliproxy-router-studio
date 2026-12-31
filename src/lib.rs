@@ -5,6 +5,7 @@ pub mod api;
 pub mod config;
 pub mod diff;
 pub mod edit;
+pub mod fallback;
 pub mod model;
 mod plugin;
 pub mod yaml;

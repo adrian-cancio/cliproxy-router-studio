@@ -9,12 +9,46 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 | Several `models` entries with one `alias` in an OpenAI-compatible group | A pool. Each request starts at the next member; if a member fails, the following one is tried in the same request. | `cpa-core/src/registry/dynamic.rs:1810`, `cpa-server/src/dispatch.rs:1191`, observed |
 | A group whose `base-url` is the proxy itself | Routers of routers. Each level is a new HTTP request to the proxy. | observed |
 | `oauth.model-alias` | One model per alias and login channel. Further entries with the same alias are dropped. `fork` keeps the original name; `force-mapping` reports the alias in replies. | `cpa-core/src/registry/dynamic.rs:440` |
-| The same alias in two groups with different `priority` | The higher priority is used; the lower one only when it cannot answer. This is the only ordered fallback. | `cpa-core/src/config/credentials.rs:803`, observed |
+| The same alias in two groups with different `priority` | The higher priority is used; the lower one only when it cannot answer. This is the only ordered fallback; **Backup order** writes it, see below. | `cpa-core/src/config/credentials.rs:803`, observed |
+
+## Backup order
+
+Observed with real requests to fake upstreams on cliproxy-rs 0.4.8 and CLIProxyAPI (Go) 8.1.41, with the same results unless said:
+
+| Situation | What happens |
+| --- | --- |
+| The first level answers | No other level receives anything. |
+| It answers 401, 402, 403, 404, 408, 429, 500, 502, 503 or 529 | The same request is tried on the next level, streamed requests included (checked with 500). |
+| It answers 400, 413 or 422 | The error is returned. No other level is tried. |
+| It answers 400 and says the model is not supported | The next level answers. |
+| It answers 429 with `Retry-After: 40` | The next level answered at 0 s and 20 s; the first one again at 45 s. |
+| Its account or provider is disabled, or nothing defines its name | The next level answers. |
+| Several members share a level and one fails | The others of that level are tried before the next level. |
+| Every level fails | The last error is returned. |
+| It recovers, with cooling on | It was used again after about 60 s following a 500, and after about 1 s (cliproxy-rs) or 10 s (Go) following a 429 without `Retry-After`. |
+| It recovers after a 401 or 404, with cooling on | Still not used 90 s later. The cliproxy-rs source leaves it out for 30 minutes after 401–403 and 12 hours after 404 (read, not timed). |
+| It recovers, with session affinity on | **A session that moved to a backup stays on it** until it has been idle for `session-affinity-ttl`; each request renews that. A new session goes to the first level. A request without a session header is matched by its text. |
+| `routing.retry.max-retry-credentials` is set | It counts accounts per request, levels included: with `1`, the request that fails does not reach the backup. |
+
+Failures of one router's member did not take a shared routing group out for the other routers that use it (checked with 401, 404, 429 and 500).
+
+### How the editor writes it
+
+- A level is one priority. A group that also holds other routers is never re-prioritised: the entry moves to a group with that priority, created (`routers`, `routers-backup`) when there is none. A group whose entries all belong to the router may simply change priority.
+- Members of one level are gathered in one group, because only one list is sure to rotate. **Two lists with the same priority take turns only under `round-robin` or `weighted-round-robin`**: with `fill-first`, and with cliproxy-rs's default when `routing.strategy` is unset (`soonest-reset`), one of them got every request. The editor says so when a level is left split.
+- A login alias stays where it is whenever the order allows, with the backups placed below it. When it has to become a backup of another login, its entry moves into a routing group and is called by the model's own name, so anything else that serves that name can answer too; the editor names them. `fork` and `force-mapping` do not exist there, and replies are no longer renamed to the router's name by that entry.
+- A provider outside this proxy keeps its priority if it serves anything else; the editor refuses an order that would need to change it.
+- Disabled members, and members ignored by the proxy, have no level and are not touched. If a login's used entry has to move, its ignored ones are switched off first, or they would start getting requests.
+- When a change puts two copies of one model on the same level, the extra one is switched off.
+- A level that is already split between lists of one priority stays split until something about it changes; the editor says so.
+- A provider outside this proxy that serves two members of a router cannot have them on different levels.
+- A group emptied by a change is kept, and used again before another is created.
+- Priorities set on login files (`priority` in the account) are honoured by the proxy (observed with 5 and -5 against a group at -1) and read for the order, not edited.
 
 ## Not supported natively
 
 - **No per-member weight.** `weight` belongs to credentials. Listing a member twice does not give it a bigger share (observed).
-- **No ordered fallback inside a pool.** Members rotate; the order in the file is not a preference.
+- **No ordered fallback inside a pool.** Members rotate; the order in the file is not a preference. Order exists only between priorities, as above.
 - **`routing.strategy` does not order pool members.** With `fill-first` they still rotate (observed). It chooses between credentials.
 - **Session affinity does not pin a pool member.** Two requests with the same `x-session-id` still alternated (observed). It binds sessions to credentials.
 - **No jump from one router to another on failure**, other than the priority tiers above or listing a router as a member of another.
@@ -48,7 +82,7 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 - "Off" and "not in use" come from the config, not from traffic. A router switched off by every router that lists it still answers to its own name, so Combined keeps it live.
 - A routing group created from a dialog calls `http://127.0.0.1:<port>/v1`. For another address, create the group from the panel first.
 - The dialogs refuse a new router named like an existing model; the List view's inline form does not check this, nor offer to create a routing group.
-- A connection is one config entry. There is no order or weight to drag: members of one router rotate. "Backup" marks only what `priority` between provider groups does.
+- A connection is one config entry. There is no weight, and order is not dragged on the graph: **Backup order** sets it. "Backup" marks what `priority` does.
 - The graph does not tell whether a provider is cooling down or out of quota right now; "cannot answer" means the config and the login list leave nothing to call.
 - Positions are computed, not saved: cards cannot be moved by hand.
 - There are six colours. With more routers they repeat; the number on the card and where connections arrive tells them apart.
@@ -68,7 +102,7 @@ Saving uses `PUT /v8/management/config.yaml` with `If-Match`, so a config change
 
 **cliproxy-rs 0.4.8** stores the upload as sent. It also appends the file's trailing comments to every upload (`cpa-server/src/management.rs:1191`); Router Studio leaves them out of the request so they are not duplicated. A change that would touch them is refused.
 
-**The Go CLIProxyAPI** rewrites the whole file on every save, also from its own editor: it re-indents, expands inline entries and moves comments. With 8.1.40, the whole browser, fixture and random-edit suites passed: commented members and routers were read back, and undo restored them. With 8.0.35, in one hand-made case it moved a comment block between the lines of the following entry. If the stored file differs from the preview, the page says so and offers undo.
+**The Go CLIProxyAPI** rewrites the whole file on every save, also from its own editor: it re-indents, expands inline entries and moves comments. With 8.1.40, the whole browser, fixture and random-edit suites passed: commented members and routers were read back, and undo restored them. With 8.0.35, in one hand-made case it moved a comment block between the lines of the following entry. It also indents switched-off entries under the entry above them, and 8.1.41 was seen to put them between its lines (observed with random edits). The editor reads them as entries of their own; where they sit inside another entry, the next change moves them just below it. If the stored file differs from the preview, the page says so and offers undo.
 
 **The Go CLIProxyAPI deletes a login channel with nothing switched on** (observed, 8.1.40). The next time it saves its own config, for any reason (its control panel, a plugin toggle, a store install), a `model-alias` channel whose entries are all switched off, or that only holds an empty router's comment, is removed with its comments. Saving from Router Studio keeps them, and so does restarting the proxy. The editor warns when a config is in that state. Keep one entry of that channel switched on, or expect to create the router again. Routing groups are not affected (observed), nor is cliproxy-rs.
 

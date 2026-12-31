@@ -177,6 +177,75 @@ fn commented_entry(lines: &[String], at: usize, limit: usize) -> Option<Entry> {
     None
 }
 
+/// The lines of a list entry, as [`yaml::item_range`] but without what only sits under it:
+/// the Go host indents switched-off entries, and empty routers' names, below the entry
+/// above them, and whatever is done to that entry must leave them alone.
+pub fn entry_range(text: &Text, item: &Node) -> Result<(usize, usize, usize), String> {
+    let (start, mut end, dash) = yaml::item_range(text, item)?;
+    let comment = |i: usize| text.lines[i].trim_start().starts_with('#');
+    let other = (item.end_line + 1..end).find(|&i| {
+        text.lines[i].trim_start().starts_with(EMPTY)
+            || commented_entry(&text.lines, i, end).is_some()
+    });
+    if let Some(mut at) = other {
+        // The prose above it describes it, not the entry.
+        while at > item.end_line + 1 && comment(at - 1) {
+            at -= 1;
+        }
+        end = at;
+    }
+    Ok((start, end, dash))
+}
+
+/// Move switched-off entries and empty routers' names that sit between the lines of an
+/// entry, where the Go host can leave them, below it: otherwise enabling, removing or
+/// adding next to one would cut that entry apart.
+pub fn mend(text: &mut Text) -> Result<(), String> {
+    let root = text.parse()?;
+    // Runs of comment and blank lines inside an entry, with the line to move them after.
+    let mut moves: Vec<(usize, usize, usize)> = Vec::new();
+    for list in lists(&root) {
+        let Some((_, value)) = slot(&root, &list) else {
+            continue;
+        };
+        if value.flow {
+            continue;
+        }
+        for item in value.items() {
+            let Ok((start, end, _)) = entry_range(text, item) else {
+                continue;
+            };
+            let aside = |i: usize| {
+                let line = text.lines[i].trim_start();
+                line.is_empty() || line.starts_with('#')
+            };
+            let mut i = start + 1;
+            while i < item.end_line {
+                let from = i;
+                while i < item.end_line && aside(i) {
+                    i += 1;
+                }
+                let kept = (from..i).any(|at| {
+                    text.lines[at].trim_start().starts_with(EMPTY)
+                        || commented_entry(&text.lines, at, i).is_some()
+                });
+                if kept {
+                    moves.push((from, i, end));
+                }
+                i += 1;
+            }
+        }
+    }
+    // From the bottom up, so that the lines still to move keep their numbers.
+    moves.sort_unstable_by(|a, b| b.cmp(a));
+    for (from, to, end) in moves {
+        let run: Vec<String> = text.lines.drain(from..to).collect();
+        let at = end - run.len();
+        text.lines.splice(at..at, run);
+    }
+    Ok(())
+}
+
 /// The names kept by [`EMPTY`] comments, with the line of each.
 pub fn markers(text: &Text) -> Vec<(String, usize)> {
     text.lines
@@ -214,7 +283,7 @@ pub fn entries(text: &Text, root: &Node, list: &ListRef) -> Vec<Entry> {
     let mut out = Vec::new();
     for item in value.items() {
         let (start, end) =
-            yaml::item_range(text, item).map_or((item.line, item.end_line + 1), |(s, e, _)| (s, e));
+            entry_range(text, item).map_or((item.line, item.end_line + 1), |(s, e, _)| (s, e));
         let name = item.text("name");
         let alias = item.text("alias");
         out.push(Entry {

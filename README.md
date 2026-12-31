@@ -130,12 +130,18 @@ api-keys:
 | `everything` | Takes turns between the three and a model used directly. |
 | `resilient` | Uses `team-claude`, and `team-codex` only when `team-claude` cannot answer. |
 
+## Backup order
+
+Say "use this first; if it cannot answer, that one" without knowing about groups or priorities. Open **Backup order** from a router's `⋯` menu, its side panel or the list: move members between *First choice*, *Backup 1*, *Backup 2*…, add a backup, or put everyone back to taking turns. The dialog says which provider groups it will create or change, and the change is staged and reviewed like any other.
+
+The next level takes over on a rate limit, a server error, a refused account or a disabled one, not on a bad request. With session affinity on, a conversation that moved to a backup stays there while it remains active. Details and what was observed: [docs/LIMITATIONS.md](docs/LIMITATIONS.md#backup-order).
+
 ## Know the limits
 
 Router Studio can only do what the proxy does.
 
-- **Members take turns.** There are no per-member weights and no order inside a router.
-- **The only ordered fallback** is between provider groups with different `priority`, as in `resilient`.
+- **Members of one level take turns.** There are no per-member weights.
+- **The only ordered fallback** is between provider groups with different `priority`, as in `resilient`; **Backup order** writes it.
 - **A login alias holds one model per login.** Use **Replace…** to change it.
 - **Nested routers are real requests** from the proxy to itself, and the proxy does not stop loops. Router Studio warns before you create one.
 - **On the Go CLIProxyAPI,** saving rewrites the whole file, and the proxy deletes a login channel in which everything is switched off the next time it saves its own config. Router Studio warns when that applies.
@@ -211,7 +217,8 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 | `src/plugin.rs` | C ABI, the plugin's one page and one route |
 | `src/yaml.rs`, `src/config.rs`, `src/edit.rs` | Comment-preserving line edits |
 | `src/model.rs`, `src/diff.rs` | Router tree and warnings; diff with secrets hidden |
-| `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `app.js` |
+| `src/fallback.rs` | Backup levels as provider group priorities |
+| `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `fallback.js`, `app.js` |
 
 ## License
 

@@ -17,11 +17,11 @@ Object.assign(T.en, {
   usedBy: 'Used by', accounts: (n, off) => (off ? `${off} of ${n} ${n === 1 ? 'account' : 'accounts'} disabled` : `${n} ${n === 1 ? 'account' : 'accounts'}`), noAccounts: 'no account',
   apiKey: 'API key', loginNode: 'account login', groupNode: 'provider', keyNode: 'API key',
   kindRouter: 'router', kindModel: 'model', cannotShort: 'cannot answer', overview: 'Overview', problems: n => (n === 1 ? '1 problem' : `${n} problems`), nested: 'Nested routers',
-  backup: 'backup', backupHint: 'Used only when every higher-priority group for this router cannot answer.',
+  backup: 'backup', backupHint: 'Used only when everything above it in the backup order cannot answer.',
   loop: 'loop', cannot: 'cannot answer', isNew: 'new', toDelete: 'to be removed', changed: 'changed',
-  legend: 'Legend', lReady: 'ready', lBackup: 'backup tier', lOff: 'disabled by you', lBroken: 'cannot answer (✕)', lWarn: 'provider off (!)', lLoop: 'loop', lPending: 'pending change',
+  legend: 'Legend', lReady: 'ready', lBackup: 'backup', lOff: 'disabled by you', lBroken: 'cannot answer (✕)', lWarn: 'provider off (!)', lLoop: 'loop', lPending: 'pending change',
   stepBack: 'Undo step', graph: 'Graph', list: 'List', views: 'View',
-  storedIn: 'Stored in', pool: 'Members rotate in turn; there is no order or weight inside a router.',
+  storedIn: 'Stored in', pool: 'Members of one level take turns; there is no weight. Levels are the backup order.',
   idle: 'not in use', lIdle: 'not in use',
   emptyGraph: 'No routers yet. Create the first one.', nobody: 'nothing serves it',
 });
@@ -40,11 +40,11 @@ Object.assign(T.es, {
   usedBy: 'Lo usan', accounts: (n, off) => (off ? `${off} de ${n} ${n === 1 ? 'cuenta desactivada' : 'cuentas desactivadas'}` : `${n} ${n === 1 ? 'cuenta' : 'cuentas'}`), noAccounts: 'sin cuenta',
   apiKey: 'clave API', loginNode: 'cuenta', groupNode: 'proveedor', keyNode: 'clave API',
   kindRouter: 'router', kindModel: 'modelo', cannotShort: 'no puede responder', overview: 'Resumen', problems: n => (n === 1 ? '1 problema' : `${n} problemas`), nested: 'Routers anidados',
-  backup: 'reserva', backupHint: 'Solo se usa cuando ningún grupo con más prioridad de este router puede responder.',
+  backup: 'respaldo', backupHint: 'Solo se usa cuando nada de lo que va antes en el orden de respaldo puede responder.',
   loop: 'bucle', cannot: 'no puede responder', isNew: 'nuevo', toDelete: 'se quitará', changed: 'cambiado',
-  legend: 'Leyenda', lReady: 'listo', lBackup: 'nivel de reserva', lOff: 'desactivado por ti', lBroken: 'no puede responder (✕)', lWarn: 'proveedor apagado (!)', lLoop: 'bucle', lPending: 'cambio pendiente',
+  legend: 'Leyenda', lReady: 'listo', lBackup: 'respaldo', lOff: 'desactivado por ti', lBroken: 'no puede responder (✕)', lWarn: 'proveedor apagado (!)', lLoop: 'bucle', lPending: 'cambio pendiente',
   stepBack: 'Deshacer paso', graph: 'Grafo', list: 'Lista', views: 'Vista',
-  storedIn: 'Se guarda en', pool: 'Los miembros rotan por turnos; dentro de un router no hay orden ni peso.',
+  storedIn: 'Se guarda en', pool: 'Los miembros de un mismo nivel se turnan; no hay peso. Los niveles son el orden de respaldo.',
   idle: 'sin uso', lIdle: 'sin uso',
   emptyGraph: 'Aún no hay routers. Crea el primero.', nobody: 'nadie lo sirve',
 });
@@ -100,11 +100,8 @@ function providerNode(label, view) {
   return { id, kind: 'provider', type: 'group', name: label, group: group?.index, state: group?.disabled ? 'blocked' : 'ok' };
 }
 
-/** Lower-priority compat groups of a router are its backup tiers. */
-function tiers(router, view) {
-  const groups = router.members.filter(m => m.enabled && m.list.kind === 'compat' && !view.groups[m.list.group].disabled);
-  return [...new Set(groups.map(m => m.priority))].sort((a, b) => b - a);
-}
+/** The priorities of a router's backup levels, first choice first. */
+const tiers = (router, view) => levelsOf(router, view).map(level => level[0].priority);
 
 /** Can `from` get back to `to` through enabled router members? */
 function leadsTo(byName, from, to, seen = new Set()) {
@@ -134,6 +131,10 @@ function graphModel() {
       before.set(memberId(renamed(r.name), { ...m, name: target }), { router: r, m: { ...m, name: target } });
     }
   }
+
+  const releveled = new Set(ops.filter(o => o.op === 'set_levels').map(o => renamed(o.router)));
+  const stays = (router, name) => releveled.has(renamed(router)) && byName.get(renamed(router))?.members.some(m => lower(m.name) === lower(name));
+  const oldCopy = (router, name) => (releveled.has(lower(router)) ? [...before.values()].find(x => renamed(x.router.name) === lower(router) && lower(x.m.name) === lower(name)) : null);
 
   const nodes = new Map();
   const edges = [];
@@ -170,7 +171,7 @@ function graphModel() {
     }
     if (!ghost && m.status === 'unavailable') to.state = 'dead';
     const id = memberId(from.name, m);
-    const old = before.get(id);
+    const old = before.get(id) || oldCopy(from.name, m.name);
     const edge = { id, from: from.id, to: to.id, kind: 'member', member: m, router: from.name, state: 'ok', backup: false, pending: null };
     if (ghost) Object.assign(edge, { state: 'removed', pending: 'removed' });
     else {
@@ -180,7 +181,8 @@ function graphModel() {
       else if (m.router && lower(m.name) === lower(from.name)) edge.state = 'loop';
       else if (m.status === 'provider-disabled' || m.status === 'ignored') edge.state = 'warn';
       else if (m.status === 'unavailable' || m.status === 'cannot-answer') edge.state = 'broken';
-      edge.backup = m.enabled && m.list.kind === 'compat' && tiers(r, view).indexOf(m.priority) > 0;
+      edge.level = inOrder(view, m) ? tiers(r, view).indexOf(m.priority) : 0;
+      edge.backup = edge.level > 0;
       if (ops.length) edge.pending = !old ? 'added' : old.m.enabled !== m.enabled || old.m.priority !== m.priority || old.m.status !== m.status ? 'changed' : null;
     }
     edges.push(edge);
@@ -190,7 +192,7 @@ function graphModel() {
   if (ops.length) {
     const now = new Set(edges.map(e => e.id));
     for (const [id, { router, m }] of before) {
-      if (!now.has(id)) addMember(byName.get(renamed(router.name))?.name || router.name, m, true);
+      if (!now.has(id) && !stays(router.name, m.name)) addMember(byName.get(renamed(router.name))?.name || router.name, m, true);
     }
   }
   return { nodes, edges };
@@ -294,6 +296,8 @@ function nodeMeta(n) {
     else if (!r.enabled) bits.push(t('routerOff'));
     else if (!r.usable) bits.push(t('cannotShort'));
     else bits.push(T[lang].usable(r.usable, r.members.length));
+    const backups = levelsOf(r).length - 1;
+    if (r.enabled && backups > 0) bits.push(T[lang].backups(backups));
     if (r.in_cycle) bits.push(t('loop'));
     if (n.pending === 'added') bits.push(t('isNew'));
     if (n.pending === 'changed') bits.push(t('changed'));
@@ -313,7 +317,7 @@ function nodeMeta(n) {
 function edgeText(e) {
   const m = e.member;
   const bits = [e.pending === 'removed' ? t('toDelete') : e.state === 'loop' ? t('loop') : statusText(m)];
-  if (e.backup) bits.push(t('backup'));
+  if (e.backup) bits.push(T[lang].backupN(e.level));
   if (e.pending === 'added') bits.push(t('isNew'));
   if (e.pending === 'changed') bits.push(t('changed'));
   return bits.join(' · ');
@@ -839,7 +843,7 @@ function tagText(e) {
   if (e.state === 'off') return word(t('offTag'), '‖');
   if (e.state === 'broken') return '✕';
   if (e.state === 'warn') return '!';
-  return e.backup ? word(`${t('backup')} ${e.member.priority}`, String(e.member.priority)) : '';
+  return e.backup ? word(`${t('backup')} ${e.level}`, `${t('backup')[0].toUpperCase()}${e.level}`) : '';
 }
 
 const tagWidth = e => {
@@ -1085,12 +1089,14 @@ function inspectRouter(n, model) {
       h('ul', {}, parents.map(e => h('li', { class: 'row', 'data-parent': e.router }, numberTag(e.from), nodeLink(e.from, e.router),
         e.member.enabled ? null : chip('disabled', t('offTag')),
         h('button', { type: 'button', class: 'small danger act-leave', 'data-key': `leave:${e.id}`, onclick: () => stage({ op: 'remove_member', list: e.member.list, router: e.router, model: e.member.name }) }, t('remove')))))),
+    levelsSummary(r),
     h('p', { class: 'hint' }, t('pool')),
     ...lists.map(list => {
       const members = r.members.filter(m => listId(m.list) === listId(list));
-      const tier = list.kind === 'compat' ? order.indexOf(groupOf(list).priority) : -1;
+      const used = members.find(m => inOrder(preview.view, m));
+      const tier = used ? order.indexOf(used.priority) : -1;
       return h('section', { class: 'tier' },
-        h('h3', {}, listLabel(list), order.length > 1 && list.kind === 'compat' && ` · ${t('priority').toLowerCase()} ${groupOf(list).priority}`, tier > 0 && chip('backup', t('backup'))),
+        h('h3', {}, listLabel(list), order.length > 1 && list.kind === 'compat' && ` · ${t('priority').toLowerCase()} ${groupOf(list).priority}`, tier > 0 && chip('backup', T[lang].backupN(tier))),
         tier > 0 && h('p', { class: 'hint' }, t('backupHint')),
         h('ul', {}, members.map(m => h('li', { 'data-member': m.name, class: m.enabled ? '' : 'off' },
           h('div', { class: 'row' },
