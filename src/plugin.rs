@@ -16,6 +16,7 @@ const LAYOUT: &str = include_str!("../ui/layout.js");
 const MANAGE: &str = include_str!("../ui/manage.js");
 const FALLBACK: &str = include_str!("../ui/fallback.js");
 const PROBE: &str = include_str!("../ui/probe.js");
+const LIVE: &str = include_str!("../ui/live.js");
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
                    img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
@@ -186,6 +187,8 @@ fn handle(request: &[u8]) -> Value {
         http(200, "text/javascript; charset=utf-8", FALLBACK.as_bytes())
     } else if resource("probe.js") {
         http(200, "text/javascript; charset=utf-8", PROBE.as_bytes())
+    } else if resource("live.js") {
+        http(200, "text/javascript; charset=utf-8", LIVE.as_bytes())
     } else {
         http(404, "text/plain; charset=utf-8", b"not found")
     }
@@ -205,6 +208,7 @@ fn dispatch(method: &str, request: &[u8]) -> Value {
                 {"Path": "/manage.js"},
                 {"Path": "/fallback.js"},
                 {"Path": "/probe.js"},
+                {"Path": "/live.js"},
             ],
         })),
         "management.handle" => handle(request),
@@ -245,6 +249,7 @@ mod tests {
             ("manage.js", "text/javascript"),
             ("fallback.js", "text/javascript"),
             ("probe.js", "text/javascript"),
+            ("live.js", "text/javascript"),
             ("style.css", "text/css"),
         ] {
             let req = json!({"Method": "GET", "Path": format!("/v0/resource/plugins/{ID}/{name}")});

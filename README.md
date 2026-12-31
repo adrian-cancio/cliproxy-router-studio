@@ -7,6 +7,7 @@
 It is an editor, not a router. The plugin declares only the management capability, never sees a model request, and writes only your proxy's own config through the Management API. The one model request the page ever sends is the **Test** button's, when you click it. Remove it and every router keeps working.
 
 - **At a glance:** what each router contains, who shares what, what is switched off (grey), what cannot answer (red) and why.
+- **What is happening now:** which logins are ready, cooling down (and until when), in error or disabled, with 5-hour and weekly usage when the proxy has seen it.
 - **Edit in place:** create, nest, rename, replace, switch off and delete, from the graph or from a list.
 - **Try it:** a **Test** button on every router and member sends one short request and shows the time it took, or the HTTP status and what kind of failure it was.
 - **Safe to try:** changes are staged, shown as a diff with secrets hidden, refused if the config changed meanwhile, and the last apply can be undone.
@@ -157,6 +158,9 @@ The `⋯` button on a router, in the side panel or on its card, has every action
 - **Who connects what:** follow the colour, or the router's number where several lines meet. Hover to light a whole path.
 - **State** is never only colour: `off` is grey and dashed, `✕` cannot answer, `!` provider off, long dashes `backup`, moving dashes `loop`.
 - **Test:** on a router or a member (in the graph: in the details panel or `⋯`). A dialog says what will be called; nothing is sent until you press **Send test**, and it uses quota. It tests the saved config, signed with the first key in `access.api-keys`, and calls a *name*, so it cannot prove that one particular connection works ([why](docs/LIMITATIONS.md#testing)).
+- **Right now:** under its configured state, a provider card says what the proxy reports about its accounts: `✓` ready, `◷` cooling down (with the time), `✕` error, `‖` disabled, `?` unknown. Details per account and model are in the side panel. It is read when the page loads, after a save, and with **Check again**; it is never polled, and the time it was read is written above the column.
+
+![Live status of two Claude logins, one cooling down](docs/images/live-status.png)
 - **Add a member:** drag a model or router onto a router (on touch, by its handle), or use `+` or `⋯`.
 - **Change or remove:** select a router, connection, model or provider; actions are in the details panel. Removing the last member leaves an empty router that accepts members again.
 - **Move around:** drag, scroll to zoom, `Fit`. With the canvas focused, arrows pan, `+`/`-` zoom, `0` fits. `Ctrl+Z` takes back the last staged step.
@@ -221,6 +225,7 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 | `src/model.rs`, `src/diff.rs` | Router tree and warnings; diff with secrets hidden |
 | `src/fallback.rs` | Backup levels as provider group priorities |
 | `ui/probe.js` | The Test button |
+| `ui/live.js` | What the proxy reports about each account now |
 | `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `fallback.js`, `app.js` |
 
 ## License
