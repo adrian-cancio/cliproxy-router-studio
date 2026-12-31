@@ -484,6 +484,8 @@ async function deleteRouter(name) {
 function badge(kind, text) { return h('span', { class: `badge ${kind}` }, text); }
 
 function routerNode(router, path, byName, nested = false) {
+  const levels = levelsOf(router);
+  const backupLevel = m => levels.findIndex(level => level.includes(m));
   const id = [...path, router.name].join(' › ');
   const details = h('details', { class: 'router', 'data-router': router.name, open: open.has(id) });
   details.addEventListener('toggle', () => details.open ? open.add(id) : open.delete(id));
@@ -492,7 +494,7 @@ function routerNode(router, path, byName, nested = false) {
     badge(!router.enabled ? 'router-disabled' : router.usable ? 'router' : 'no-usable', !router.members.length ? t('emptyRouter') : router.enabled && !router.usable ? t('cannot') : T[lang].usable(router.usable, router.members.length)),
     !router.enabled && badge('router-disabled', t('routerOff')),
     router.in_cycle && badge('cycle', t('cycleBadge')),
-    levelsOf(router).length > 1 && badge('backup', T[lang].backups(levelsOf(router).length - 1))));
+    levels.length > 1 && badge('backup', T[lang].backups(levels.length - 1))));
   details.append(h('div', { class: 'row' },
     // Inside another router, the member row just above already tests this name.
     !nested && probeButton(router.name, null, { class: 'small' }),
@@ -511,6 +513,8 @@ function routerNode(router, path, byName, nested = false) {
       h('div', { class: 'row' },
         h('span', { class: 'name' }, m.name),
         badge(m.status, T[lang].st[m.status]),
+        // The graph names the level on the connection; the list names it here.
+        backupLevel(m) > 0 && badge('backup', T[lang].backupN(backupLevel(m))),
         m.status === 'cannot-answer' && h('span', { class: 'why' }, T[lang].why[m.reason]),
         loops && badge('cycle', t('cycleBadge')),
         h('span', { class: 'muted break' }, [listLabel(m.list), ...m.sources.filter(s => m.status !== 'upstream' && s !== `login:${m.list.channel}`)].join(' · '), m.priority ? ` · ${t('priority')} ${m.priority}` : ''),

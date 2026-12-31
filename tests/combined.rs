@@ -4,7 +4,7 @@ use router_studio::api::{Request, preview};
 use router_studio::config::ListRef;
 use router_studio::edit::Op;
 use router_studio::fallback::Pick;
-use router_studio::model::{AuthFile, Inventory, Origin};
+use router_studio::model::{Inventory, Origin};
 use std::collections::BTreeMap;
 
 const CONFIG: &str = "config-version: 8
@@ -40,15 +40,7 @@ fn a_backup_order_and_the_traffic_switch_apply_together() {
     };
     let request = Request {
         yaml: CONFIG.into(),
-        // A login with its own priority, as the account list reports it.
-        inventory: Inventory {
-            files: vec![AuthFile {
-                provider: "claude".into(),
-                priority: 5,
-                ..AuthFile::default()
-            }],
-            ..Inventory::default()
-        },
+        inventory: Inventory::default(),
         origin: Origin {
             host: "127.0.0.1".into(),
             port: "8317".into(),

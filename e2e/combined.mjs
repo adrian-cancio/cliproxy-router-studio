@@ -39,7 +39,8 @@ export function combinedConfig(upstream) {
     }));
     // Accounts that reach the fake upstream skip the dead proxy below.
     account('kimi-refused', 'kimi', 'fake-403', { base_url: `${upstream}/kimi`, proxy_url: 'direct' });
-    account('claude-demo', 'claude', 'fake-ok');
+    // A login's own priority: the backup order reads it from the list live status reads.
+    account('claude-demo', 'claude', 'fake-ok', { priority: 5 });
     const head = full.slice(0, full.indexOf('oauth:'));
     const plugins = full.slice(full.indexOf('plugins:'), full.indexOf('api-keys:\n  openai'))
       .replace('    router-studio:\n      enabled: true\n', '    router-studio:\n      enabled: true\n      traffic: true\n');
@@ -305,6 +306,10 @@ export async function combinedChecks({ page, check, shots }) {
     await page.run('document.querySelectorAll("#routers details.router").forEach(d => { d.open = true; })');
     await sleep(150);
     await look('1440 es list');
+    const levelled = await text('#routers details.router[data-router="team-all"] > ul.members > li[data-member="fake-codex"] > .row .badge.backup');
+    check('all on: the list names a member\'s backup level like the graph does', () => assert.match(levelled, /^Respaldo 1/));
+    const ranked = await text('#routers li[data-member="claude-sonnet-4-5-20250929"] > .row');
+    check('all on: a login\'s own priority is read alongside its live status', () => assert.match(ranked, /Prioridad 5/));
     const listed = await text('#live-status li[data-channel="kimi"]');
     check('all on: the list view shows the same live status as the graph', () => assert.match(listed, /kimi.*✓.*◷/));
     await page.shot(path.join(shots, 'all-on-list-es-light.png'));
@@ -357,6 +362,20 @@ export async function combinedChecks({ page, check, shots }) {
       await sleep(300);
       await look(`${width} ${lang} combined layout`, true);
       await shot(`all-on-combined-${width}-${lang}.png`);
+    }
+    // The legend grew an entry per feature that draws something.
+    for (const width of [1440, 960, 390]) {
+      await open(width, { lang: 'es' });
+      await page.click('.legend summary');
+      await sleep(200);
+      await look(`${width} es legend`);
+      const [top, bottom] = await page.run(`(() => {
+        const box = s => document.querySelector(s).getBoundingClientRect();
+        return [Math.round(box('.legend').top - box('.canvas-tools').bottom), Math.round(box('#canvas').bottom - box('.legend').bottom)];
+      })()`);
+      check(`all on: the open legend stays inside the canvas, below the tools (${width})`, () => assert.ok(top >= -1 && bottom >= -1, `${top}, ${bottom}`));
+      await shot(`all-on-legend-${width}.png`);
+      await page.click('.legend summary');
     }
     check('all on: at phone and narrow widths nothing is cut, overlapping or against the edge', () => {
       const bad = found.flatMap(([where, controls, graph]) => [
