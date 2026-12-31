@@ -150,6 +150,7 @@ In **By router** a lane counts only the chains that started at its router. **Com
   - calls already running when counting started or was cleared, for names that routers call.
 - Calls that started at a name that is no router are listed as such.
 - Where a level's reply names no request (a proxy or executor that does not send the header), the levels below it are in no lane.
+- A group that reaches this proxy by an address the editor does not recognise is drawn as a plain provider. Its calls are still joined, but if none got a reply in the window, the router it calls may show them in its own lane.
 
 **What cannot**
 
@@ -169,7 +170,7 @@ In **By router** a lane counts only the chains that started at its router. **Com
 | --- | --- | --- | --- |
 | Proxy CPU per request | 3.4–3.7 ms | 4.6–5.0 ms | 4.5–4.9 ms |
 
-The extra CPU is the proxy's cost of calling any usage plugin; counting itself takes about 15 µs per record. A single request at a time was no slower (median 5.6–6.2 ms off, 5.7–6.5 ms on), but under full load cliproxy-rs served roughly 10–25% less in most runs. Memory stayed at 38–40 MB over 16,350 records, and 300,000 distinct names fed straight to the library left 1,024 rows and 2.4 MB of growth. On CLIProxyAPI 8.1.41 the same test used 5.6–5.8 ms of proxy CPU per request off and 6.2–6.3 ms on, and throughput stayed within the variation between runs.
+The extra CPU is the proxy's cost of calling any usage plugin; counting itself takes about 15 µs per record. A single request at a time was no slower (median 5.6–6.2 ms off, 5.7–6.5 ms on), but under full load cliproxy-rs served roughly 10–25% less in most runs. Proxy memory stayed at 39–41 MB over 16,350 records; joining the levels added about 4 MB under that load, with no measurable change in throughput against the previous build. At most 1,024 connections are kept, however many names arrive, and with every matching table full the plugin held about 23 MB more. On CLIProxyAPI 8.1.41 the same test used 5.6–5.8 ms of proxy CPU per request off and 6.2–6.3 ms on, and throughput stayed within the variation between runs.
 
 Counters are per minute, so "last 5 minutes" is the current minute and the four before it. At most 1024 distinct connections are kept; beyond that new ones are left out and the page says how many calls. Counts are lost when the proxy restarts, and are never written to disk. To join levels, trace ids are kept in memory as keyed hashes: for two minutes after a request is answered, ten after its last failed attempt, and then dropped by the next record or page refresh. Switching the whole plugin off stops records reaching it, but a proxy that keeps the library loaded may keep the counts already held until it restarts.
 

@@ -109,6 +109,8 @@ pub(crate) struct Call<'a> {
     /// No reply arrived, so a request may have been made that nothing names.
     pub unheard: bool,
     pub key: &'a Arc<Key>,
+    /// Whether it counts as a call. A warm-up does not, but may make a request.
+    pub counted: bool,
     pub failed: bool,
     pub status: u16,
     pub latency_ms: u64,
@@ -213,7 +215,9 @@ impl Chains {
             }
         }
         let slot = Slot::of(now / 60, call.failed, call.status, call.latency_ms);
-        chain.count(call.key, &slot);
+        if call.counted {
+            chain.count(call.key, &slot);
+        }
         if let Some(child) = call.child {
             let child = self.hash(child);
             if child != holder.0 && !self.links.contains_key(&child) {

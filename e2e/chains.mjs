@@ -170,6 +170,7 @@ try {
 
   await open(1440, { layout: 'combined' });
   const combined = await lanes();
+  await page.screen(path.join(shots, 'chains-combined-en-light.png'));
   check('Combined keeps the totals', () => {
     assert.equal(combined.all['claude-mid>claude-leaf'][0], 19, JSON.stringify(combined));
     assert.equal(combined.all['claude-mid>flaky-leaf'][0], 19);

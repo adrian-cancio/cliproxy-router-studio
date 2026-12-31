@@ -262,12 +262,13 @@ impl Store {
         let Ok(record) = serde_json::from_slice::<Record>(raw) else {
             return;
         };
-        // A connection warm-up asks for no answer.
-        if record.generate == Some(false) || record.provider.is_empty() || record.model.is_empty() {
-            // Not counted, but a request it made is not a client's own.
-            if record.child().is_some() {
-                self.chains.doubt(now);
-            }
+        // A connection warm-up asks for no answer: not counted, but a request it made
+        // through a router is its own, not a client's.
+        let warm_up = record.generate == Some(false);
+        if record.provider.is_empty()
+            || record.model.is_empty()
+            || warm_up && record.child().is_none()
+        {
             return;
         }
         let model = name(&record.model);
@@ -315,6 +316,7 @@ impl Store {
                 trace: record.trace_id.trim(),
                 child: record.child(),
                 key: &key,
+                counted: !warm_up,
                 failed: record.failed,
                 status,
                 latency_ms,
@@ -322,6 +324,9 @@ impl Store {
             },
             now,
         );
+        if warm_up {
+            return;
+        }
         let slots = self.rows.entry(key).or_default();
         while slots.front().is_some_and(|s| s.minute + MINUTES <= minute) {
             slots.pop_front();
@@ -832,14 +837,17 @@ mod tests {
     }
 
     #[test]
-    fn a_warm_up_that_made_a_request_leaves_it_unsure() {
+    fn a_request_a_warm_up_made_is_not_taken_for_a_client_s() {
         let mut store = on();
         put(&mut store, &level("mid", "mid", "real", None), 10);
         let mut warm_up = level("top", "top-a", "mid", Some("mid"));
         warm_up["Generate"] = false.into();
         put(&mut store, &warm_up, 10);
-        let got = chains(&store, 10 + HOLD);
-        assert!(got.len() == 1 && !got[0].6, "{got:?}");
+        assert_eq!(
+            chains(&store, 10 + HOLD),
+            [line("top-a", "mid", "real", 1, 0)]
+        );
+        assert_eq!(store.report(15, 11).rows.len(), 1);
     }
 
     #[test]
