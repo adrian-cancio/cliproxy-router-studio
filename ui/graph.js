@@ -843,6 +843,8 @@ function tagText(e) {
 }
 
 const tagWidth = e => {
+  const traffic = trafficWidth(e);
+  if (traffic) return traffic;
   const text = e.kind === 'member' ? tagText(e) : '';
   return text ? Math.max(18, Math.ceil([...text].length * 6.2) + 10) : 0;
 };
@@ -868,10 +870,12 @@ function edgesView(model, lit, reach) {
     const idle = `${e.state !== 'removed' && !live.edges.has(e.id) ? ' idle' : ''}${off}`;
     const classes = `edge ${colour} ${e.state}${e.backup ? ' backup' : ''}${e.pending ? ` pending-${e.pending}` : ''}${G.selected === e.id ? ' selected' : ''}${dim}${idle}`;
     if (e.pending || G.selected === e.id) root.append(svg('path', { d: l.d, class: `halo ${G.selected === e.id ? `selected ${colour}` : e.pending}${dim}`, 'data-of': e.id, 'data-lane': lane }));
-    root.append(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-lane': lane, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${off ? 'off' : colour})` : undefined }));
-    if (e.kind !== 'member') continue;
+    root.append(trafficWeigh(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-lane': lane, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${off ? 'off' : colour})` : undefined }), e));
     const over = { onpointerenter: ev => { if (ev.pointerType === 'mouse') spotlight(e.id); }, onpointerleave: () => spotlight(null) };
-    const text = tagText(e);
+    const counts = trafficMark(l, e, `${dim}${idle}`, e.kind === 'member' ? { onclick: () => select(e.id), ...over } : {});
+    if (counts) marks.push(counts);
+    if (e.kind !== 'member') continue;
+    const text = counts ? '' : tagText(e);
     if (text) {
       const width = tagWidth(e);
       const x = l.start[0] + 6;
@@ -1098,6 +1102,7 @@ function inspectRouter(n, model) {
             chip(m.status, m.status === 'cannot-answer' ? t('cannot') : T[lang].st[m.status]),
             staged(r.name, m)),
           m.status === 'cannot-answer' && h('p', { class: 'hint' }, reasonText(m.reason)),
+          trafficNote(r.name, m),
           memberActions(r.name, m)))));
     }),
     leaving.length > 0 && h('section', { class: 'tier' }, h('h3', {}, t('toDelete')),
@@ -1114,6 +1119,7 @@ function inspectEdge(model, edge) {
     h('p', {}, chip(edge.state === 'loop' ? 'cycle' : m.status, edgeText(edge))),
     m.status === 'cannot-answer' && h('p', { class: 'alert' }, `${t('cannot')}: ${reasonText(m.reason)}.`),
     h('p', { class: 'muted' }, `${t('storedIn')}: ${listLabel(m.list)}`),
+    trafficNote(edge.router, m),
     edge.backup && h('p', { class: 'hint' }, t('backupHint')),
     edge.pending !== 'removed' && memberActions(edge.router, m),
   ];
@@ -1183,7 +1189,7 @@ function legend() {
     cls.includes('pending') ? svg('path', { d: 'M2 5h30', class: 'halo added' }) : null, svg('path', { d: 'M2 5h30', class: `edge ${cls}` })), text);
   const box = h('details', { class: 'legend', open: G.legend }, h('summary', {}, t('legend')), h('p', {}, t('colourHint')), h('ul', {},
     row('ok', t('lReady')), row('ok backup', t('lBackup')), row('off idle switched-off', t('lOff')), row('broken', t('lBroken')),
-    row('warn', t('lWarn')), row('loop', t('lLoop')), row('ok idle', t('lIdle')), row('ok pending-added', t('lPending'))));
+    row('warn', t('lWarn')), row('loop', t('lLoop')), row('ok idle', t('lIdle')), row('ok pending-added', t('lPending')), trafficLegend()));
   box.addEventListener('toggle', () => { G.legend = box.open; });
   return box;
 }
@@ -1229,7 +1235,7 @@ function renderGraph() {
   };
   const cards = new Map([...model.nodes].map(([id, n]) => [id, nodeView(model, n, about(id))]));
   const space = narrow ? SPACE.narrow : SPACE.wide;
-  G.layout = layout(model, lanes, measure(cards, space), tagWidth, narrow);
+  G.layout = layout(model, lanes, measure(cards, space), tagWidth, narrow, trafficRoom());
   const boxes = G.layout.columns.flatMap(c => c.filter(b => !b.dummy).sort((a, b) => a.y - b.y));
   if (!G.layout.boxes.has(G.active)) G.active = boxes[0]?.key || null;
   const q = lower(G.query.trim());

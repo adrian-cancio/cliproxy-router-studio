@@ -95,6 +95,7 @@ fn mask(line: &str) -> String {
             "{key}: {}",
             public_url(value.trim_matches(['"', '\'']))
         )),
+        "traffic" if matches!(value, "true" | "false") => shown(rest.into()),
         k if SHOWN.contains(&k) => shown(rest.into()),
         _ => shown(format!("{key}: {HIDDEN}")),
     }
@@ -188,6 +189,8 @@ mod tests {
             "# note: the key is SECRET",
             "  proxy-url: socks5://u:SECRET@host",
             "  - name: a # SECRET",
+            "      traffic: SECRET",
+            "      traffic: true SECRET",
             "  base-url: https://u:SECRET@host/v1?key=SECRET",
             "    SECRET",
         ] {
@@ -201,6 +204,8 @@ mod tests {
             "        - name: a",
             "          alias: b",
             "      models: []",
+            "      traffic: true",
+            "      traffic: false",
             "      # - name: x",
             "  - {name: a, alias: b}",
             "      # router-studio empty router: core-router codex",

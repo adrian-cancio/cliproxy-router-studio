@@ -63,6 +63,10 @@ def main() -> None:
         preview = ask("management.handle", request)
         assert preview["StatusCode"] == 200
         assert json.loads(base64.b64decode(preview["Body"]))["yaml"] == yaml
+        # Live traffic is opt-in: only then is the usage capability declared.
+        opted = ask("plugin.register", {"config_yaml": base64.b64encode(b"traffic: true\n").decode()})
+        assert opted["capabilities"] == {"management_api": True, "usage_plugin": True}
+        ask("usage.handle", {"Provider": "p", "Model": "m", "Alias": "a", "AuthType": "apikey"})
         print(f"ok - Router Studio {registered['metadata']['Version']} loads and answers")
 
 

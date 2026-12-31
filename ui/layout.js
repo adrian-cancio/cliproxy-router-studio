@@ -153,9 +153,10 @@ function laneColumns(model, lane, key, heights, space) {
  * @param lanes    from lanesOf
  * @param heights  node id -> the height its text needs
  * @param labels   edge -> the width of the label it starts with, 0 for none
+ * @param room     spacing that replaces the defaults, for taller labels
  */
-function layout(model, lanes, heights, labels, narrow) {
-  const space = narrow ? SPACE.narrow : SPACE.wide;
+function layout(model, lanes, heights, labels, narrow, room = {}) {
+  const space = { ...(narrow ? SPACE.narrow : SPACE.wide), ...room };
   const grouped = lanes.length > 1 || !!lanes[0]?.root;
   const parts = lanes.map((lane, i) => laneColumns(model, lane, id => (grouped ? `${i}/${id}` : id), heights, space));
   const deepest = Math.max(0, ...parts.map(p => p.deepest));

@@ -4,7 +4,7 @@
 
 ![The graph view: three top routers over three single-model routers](docs/images/graph.png)
 
-It is an editor, not a router. It declares only the plugin management capability, never sees a model request, and writes only your proxy's own config through the Management API. Remove it and every router keeps working.
+It is an editor, not a router, and writes only your proxy's own config through the Management API. Out of the box it declares only the plugin management capability and never sees a model request. [Live traffic](#live-traffic), which you have to turn on, adds the usage capability: the proxy then hands the plugin a record *after* each request. It never changes one, and answers do not wait for it (see [what it costs](docs/LIMITATIONS.md#live-traffic)). Remove the plugin and every router keeps working.
 
 - **At a glance:** what each router contains, who shares what, what is switched off (grey), what cannot answer (red) and why.
 - **Edit in place:** create, nest, rename, replace, switch off and delete, from the graph or from a list.
@@ -142,6 +142,27 @@ Router Studio can only do what the proxy does.
 
 Details, with evidence: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
+## Live traffic
+
+Off until you turn it on, with the **Traffic: off** button (a reviewed, one-line config change) or in the plugin's settings:
+
+```yaml
+plugins:
+  configs:
+    router-studio:
+      enabled: true
+      traffic: true
+```
+
+The graph then shows, on each connection, its share of the router's calls, the number of calls, the average time and the failures over the last 5, 15 or 60 minutes. Lines with more calls are thicker, lines without calls are hairlines, and failures are written out, not only coloured. The list view and the details panel show the same numbers.
+
+![Live traffic on the graph](docs/images/traffic.png)
+
+- **Kept:** provider, requested name and served model, counts, total duration and the last failure's HTTP status.
+- **Not kept:** prompts, answers, API keys, account names, emails, session or request ids, error text. The proxy's record does contain keys, account file names and error text; the plugin reads none of those fields.
+- **Where:** in the plugin's memory only, one counter per connection and minute, for at most an hour. No disk, no network. **Clear counts** empties it, and so do turning it off and restarting the proxy.
+- **Numbers, not tracing:** each router level is a separate request, so a single request cannot be followed through nested routers. See [the limits](docs/LIMITATIONS.md#live-traffic).
+
 ## Using it
 
 The `⋯` button on a router, in the side panel or on its card, has every action. A dialog's button stays off until nothing is missing, and it says what still is.
@@ -194,6 +215,7 @@ cargo test
 node e2e/run.mjs               # browser checks (Node 22+, Chrome; several minutes)
 node e2e/fixtures.mjs          # comments survive saving through the proxy
 node e2e/stress.mjs            # random edits, each compared with its preview
+node e2e/traffic.mjs           # live traffic: counts, drawing, privacy and delay
 ```
 
 To try it with fake providers, logins and keys, nothing leaving your machine:
@@ -208,10 +230,11 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 
 | Path | Contents |
 | --- | --- |
-| `src/plugin.rs` | C ABI, the plugin's one page and one route |
+| `src/plugin.rs` | C ABI, the plugin's one page and two routes |
+| `src/traffic.rs` | Live traffic counters, in memory |
 | `src/yaml.rs`, `src/config.rs`, `src/edit.rs` | Comment-preserving line edits |
 | `src/model.rs`, `src/diff.rs` | Router tree and warnings; diff with secrets hidden |
-| `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `app.js` |
+| `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `app.js`, `traffic.js` |
 
 ## License
 

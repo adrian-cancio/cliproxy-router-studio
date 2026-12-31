@@ -1,15 +1,16 @@
 # Router Studio
 
-Management-only CLIProxy plugin: a visual router editor. Read `README.md` for the layout.
+Management CLIProxy plugin: a visual router editor, with opt-in live traffic counters. Read `README.md` for the layout.
 
-- Declare only `management_api`. The plugin must never touch a model request.
+- Declare only `management_api`, plus `usage_plugin` while `traffic: true`. Nothing in a request's path: the plugin must never change a model request or make its answer wait.
+- Traffic keeps counters only, in memory, bounded. Read no key, account, id or error-text field from a usage record.
 - Config changes go through the native Management API; never write the file directly.
 - Edits replace only their own lines. Every new operation needs a comment-preservation test.
 - Never show, log or persist keys; new diff output must stay covered by `secrets_never_show`.
 - Show in the UI only what native routing does; document gaps in `docs/LIMITATIONS.md`.
 - Both views stage the same operations; a change to one needs the other checked (`e2e/run.mjs` drives the list, `e2e/graph.mjs` the graph).
 - A change to the drawing must keep `e2e/layout.mjs` passing: no shared endpoints, no overlapping lines, no text outside its card.
-- Checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, then `node e2e/{run,fixtures,stress}.mjs`.
+- Checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, then `node e2e/{run,fixtures,stress,traffic}.mjs`.
 - Test only against throwaway proxies with fake data, never a real instance.
 - The Go CLIProxyAPI rewrites the file on save: check config-format changes against it too (`CLIPROXY_BIN`).
 - A release is `scripts/release.sh`; the version comes from `Cargo.toml`. The plugin store rejects one without all six platforms: keep the script and the `platforms.yml` matrix in step.

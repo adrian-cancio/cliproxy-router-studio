@@ -31,7 +31,7 @@ try {
   });
 
   const assets = [];
-  for (const name of ['ui', 'app.js', 'layout.js', 'manage.js', 'graph.js', 'style.css']) assets.push(await (await fetch(`${BASE}/v0/resource/plugins/router-studio/${name}`)).text());
+  for (const name of ['ui', 'app.js', 'layout.js', 'manage.js', 'traffic.js', 'graph.js', 'style.css', 'traffic.css']) assets.push(await (await fetch(`${BASE}/v0/resource/plugins/router-studio/${name}`)).text());
   const noKey = await fetch(`${BASE}/v0/management/router-studio/preview`, { method: 'POST', body: '{}' });
   check('public assets hold no config data and preview needs the key', () => {
     for (const secret of [MGMT_KEY, CLIENT_KEY, 'demo-upstream-key', 'router-main', 'fake-anthropic']) {

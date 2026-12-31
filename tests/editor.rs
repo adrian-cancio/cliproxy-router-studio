@@ -1169,3 +1169,132 @@ fn go_hosts_are_warned_about_what_they_would_delete() {
     assert!(lost("8.1.40", beside).is_empty());
     assert!(lost("8.1.40", vec![]).is_empty());
 }
+
+const PLUGINS: &str = "# top\nplugins:\n  enabled: true # keep\n  dir: /p\n  configs:\n    other:\n      enabled: true\n    router-studio:\n      # why it is here\n      enabled: true\n      priority: 1\n    # after\n    last:\n      enabled: false\nrouting:\n  strategy: round-robin\n# end\n";
+
+fn traffic(enabled: bool) -> Op {
+    Op::SetTraffic { enabled }
+}
+
+#[test]
+fn live_traffic_switch_touches_only_its_line() {
+    let on = run(PLUGINS, vec![traffic(true)]).unwrap();
+    let want = PLUGINS.replace(
+        "      priority: 1\n",
+        "      priority: 1\n      traffic: true\n",
+    );
+    assert_eq!(on.yaml, want);
+    let shown: Vec<_> = on
+        .diff
+        .iter()
+        .filter(|l| l.tag != ' ')
+        .map(|l| (l.tag, l.text.as_str()))
+        .collect();
+    assert_eq!(shown, [('+', "      traffic: true")]);
+
+    let off = run(&want, vec![traffic(false)]).unwrap();
+    assert_eq!(off.yaml, want.replace("traffic: true", "traffic: false"));
+    let noted = want.replace("traffic: true", "traffic: true # mine");
+    assert_eq!(
+        run(&noted, vec![traffic(false)]).unwrap().yaml,
+        noted.replace("traffic: true", "traffic: false")
+    );
+    // Nothing to write when it already is as asked.
+    assert!(!run(&want, vec![traffic(true)]).unwrap().changed);
+    assert!(!run(PLUGINS, vec![traffic(false)]).unwrap().changed);
+}
+
+#[test]
+fn live_traffic_switch_creates_what_is_missing() {
+    let entry = "    router-studio:\n      enabled: true\n      traffic: true\n";
+    for (before, after) in [
+        (
+            "plugins:\n  configs: {} # none yet\n",
+            format!("plugins:\n  configs: # none yet\n{entry}"),
+        ),
+        (
+            "a: 1\n# end\n",
+            format!("a: 1\nplugins:\n  configs:\n{entry}# end\n"),
+        ),
+        (
+            "plugins:\n  enabled: true # on\n",
+            format!("plugins:\n  enabled: true # on\n  configs:\n{entry}"),
+        ),
+        (
+            "plugins:\n  configs: {}\n",
+            format!("plugins:\n  configs:\n{entry}"),
+        ),
+        (
+            "plugins:\n  configs:\n    router-studio:\n    b:\n      x: 1\n",
+            "plugins:\n  configs:\n    router-studio:\n      traffic: true\n    b:\n      x: 1\n"
+                .into(),
+        ),
+        (
+            "plugins:\n  configs:\n    router-studio: {} # mine\n",
+            "plugins:\n  configs:\n    router-studio: # mine\n      traffic: true\n".into(),
+        ),
+    ] {
+        assert_eq!(
+            run(before, vec![traffic(true)]).unwrap().yaml,
+            after,
+            "{before}"
+        );
+    }
+    let crlf = PLUGINS.replace('\n', "\r\n");
+    assert_eq!(
+        run(&crlf, vec![traffic(true)]).unwrap().yaml,
+        crlf.replace("priority: 1\r\n", "priority: 1\r\n      traffic: true\r\n")
+    );
+}
+
+#[test]
+fn live_traffic_switch_leaves_inline_sections_alone() {
+    for yaml in [
+        "plugins:\n  configs:\n    router-studio: {enabled: true}\n",
+        "plugins: {enabled: true}\n",
+        "x: &c\n  enabled: true\nplugins:\n  configs:\n    router-studio: *c\n",
+        "plugins:\n  configs:\n    router-studio:\n      traffic: >\n        true\n",
+    ] {
+        assert!(run(yaml, vec![traffic(true)]).is_err(), "{yaml}");
+    }
+}
+
+#[test]
+fn the_page_is_told_what_the_config_says_about_traffic() {
+    let on = |yaml: &str, ops| run(yaml, ops).unwrap().view.settings.traffic;
+    assert!(!on(PLUGINS, vec![]));
+    assert!(on(PLUGINS, vec![traffic(true)]));
+    assert!(on(
+        "plugins:\n  configs:\n    router-studio:\n      traffic: true\n",
+        vec![]
+    ));
+    assert!(!on(
+        "plugins:\n  configs:\n    other:\n      traffic: true\n",
+        vec![]
+    ));
+}
+
+#[test]
+fn live_traffic_switch_fills_an_empty_value() {
+    let config = |line: &str| {
+        format!("plugins:\n  configs:\n    router-studio:\n{line}      priority: 1\n# end\n")
+    };
+    for (before, after) in [
+        ("      traffic:\n", "      traffic: true\n"),
+        ("      traffic: # later\n", "      traffic: true # later\n"),
+        ("      traffic: ~\n", "      traffic: true\n"),
+        ("      traffic: \"false\"\n", "      traffic: true\n"),
+        ("      traffic: yes\n", "      traffic: true\n"),
+    ] {
+        assert_eq!(
+            run(&config(before), vec![traffic(true)]).unwrap().yaml,
+            config(after),
+            "{before}"
+        );
+    }
+    let last = "plugins:\n  configs:\n    router-studio:\n      traffic:\n";
+    assert_eq!(
+        run(last, vec![traffic(true)]).unwrap().yaml,
+        last.replace("traffic:", "traffic: true")
+    );
+}
