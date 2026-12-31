@@ -407,3 +407,22 @@ details.advanced > .row { margin-top: 6px; }
   }
   .items .grip { padding: 12px 8px; }
 }
+
+/* Live account status (live.js): what the proxy reports now, apart from the configured state. */
+.node.provider:has(.node-live) { border-radius: 16px; }
+/* The status needs the width: a long word must not break. */
+.node.provider:has(.node-live) > .node-main { gap: 5px; padding: 4px 5px 4px 7px; }
+.node.provider:has(.node-live) .node-text { gap: 1px; }
+.node.provider:has(.node-live) > .node-main > .icon { width: 18px; height: 18px; padding: 3px; flex: none; }
+.node-live { display: flex; flex-direction: column; border-top: 1px solid var(--strong); font-size: 11px; line-height: 1.25; }
+.live-state { display: inline-block; font-weight: 600; }
+.live-state.ok { color: var(--ok); }
+.live-state.warn { color: var(--warn); }
+.live-state.bad { color: var(--bad); }
+.live-state.muted { color: var(--muted); }
+.live p { margin: 3px 0; font-size: 13px; }
+.live p.hint { font-size: 12.5px; }
+.live li { padding: 7px 9px; margin: 6px 0; border-radius: 8px; background: var(--soft); }
+.live li[data-channel] > span { display: block; font-size: 13px; }
+.live-usage.bad { color: var(--bad); }
+.live .row .muted { margin: 0; }

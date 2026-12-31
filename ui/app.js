@@ -169,8 +169,9 @@ const getJson = async path => (await call(path)).json();
 
 async function loadInventory(channels) {
   const files = [];
-  const list = (await getJson(`${MGMT}/auth-files`)).files || [];
-  for (const f of list) {
+  const listing = await getJson(`${MGMT}/auth-files`);
+  Live.take(listing);
+  for (const f of listing.files || []) {
     let models = [];
     try {
       models = ((await getJson(`${MGMT}/auth-files/models?name=${encodeURIComponent(f.name)}`)).models || []).map(m => m.id);

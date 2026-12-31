@@ -49,7 +49,7 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 - A routing group created from a dialog calls `http://127.0.0.1:<port>/v1`. For another address, create the group from the panel first.
 - The dialogs refuse a new router named like an existing model; the List view's inline form does not check this, nor offer to create a routing group.
 - A connection is one config entry. There is no order or weight to drag: members of one router rotate. "Backup" marks only what `priority` between provider groups does.
-- The graph does not tell whether a provider is cooling down or out of quota right now; "cannot answer" means the config and the login list leave nothing to call.
+- "Cannot answer" means the config and the login list leave nothing to call. Cooling down and quota are shown separately, under [Live status](#live-status).
 - Positions are computed, not saved: cards cannot be moved by hand.
 - There are six colours. With more routers they repeat; the number on the card and where connections arrive tells them apart.
 - Connections may cross, but never share a start, an end or a stretch of line. With dozens of routers, long ones are hard to follow by eye: hover, "Only this" or the search help. Tested with about 40 routers, not hundreds.
@@ -57,6 +57,20 @@ Router Studio only edits the proxy's own config, so it cannot do more than the p
 - Connections are clicked, not focused. From the keyboard, the same actions are in the details of the router that holds the member. Screen readers have not been tested.
 - On a phone, models and routers fit side by side; who serves each model is written under its name, and that column is off to the right.
 - A new channel for a login alias cannot be chosen until the proxy reports a login or an alias for it.
+
+## Live status
+
+It is what the proxy's `auth-files` list said when the page read it (`cpa-server/src/management/auth_files.rs`; Go `internal/api/handlers/management/auth_files.go`). The page reads it on load, after a save and on **Check again**, and keeps it in memory only. It reads no usage records and calls no provider.
+
+- **Account logins only.** API keys in the config and OpenAI-compatible providers are not in the list, so their cards say "status not reported".
+- **It is not kept up to date.** A short cooldown can be over before you look. When a retry time passes, that account or model shows as unknown until you check again.
+- **"Ready" means the proxy would try it**, not that the provider will accept the request.
+- **Usage is only what the proxy has seen**, for Claude, Codex and Devin logins (`ProviderSupportsQuotaObservation` in Go): Claude and Codex send it with their replies, Devin when the proxy refreshes the sign-in. Do not expect it to survive a restart of the proxy. A limit whose reset time has passed is shown as unknown, not as empty. Usage is as old as "Seen at" says.
+- **Per-model usage** is shown when the proxy has it for that model; otherwise the whole account's is shown and labelled so.
+- Cooldowns are listed under the model name the provider is asked for. An alias shows its login's status, but may not be matched to a model-only cooldown.
+- The Go host marks a whole login when every model it was asked for is cooling down. The page shows the login as ready and lists those models as cooling down, since other models can still be asked for.
+- With cooling disabled (`routing.cooldown.disable-cooling`), a failing account gets no cooldown, so it can keep showing as ready.
+- Only known states and reason codes are shown; the proxy's free-text messages and everything else in the list are discarded.
 
 ## Keys
 

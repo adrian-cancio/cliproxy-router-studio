@@ -744,6 +744,7 @@ function nodeView(model, n, { users, repeated, off }) {
   const main = h('button', {
     type: 'button', class: 'node-main', title: n.name, 'aria-pressed': String(G.selected === n.id),
     'aria-label': [`${t({ router: 'kindRouter', model: 'kindModel', provider: 'servedBy' }[n.kind])}${number ? ` ${number}` : ''}: ${n.name}. ${meta}`,
+      n.kind === 'provider' && Live.cardText(n),
       users.length > 1 && T[lang].userList(users.map(id => model.nodes.get(id)?.name).join(', ')), repeated && t('shared')].filter(Boolean).join('. '),
     onclick: () => { if (!dragged) select(n.id, { key: main.closest('.node').dataset.box }); },
     onkeydown: e => {
@@ -757,6 +758,7 @@ function nodeView(model, n, { users, repeated, off }) {
     // Taken out again in the lanes that still have it on.
     off && h('span', { class: 'node-off' }, t('offTag')),
     h('span', { class: 'node-meta' }, h('span', { class: 'dot' }), h('span', {}, meta)),
+    n.kind === 'provider' && Live.card(n),
     (users.length > 1 || repeated) && h('span', { class: 'node-users', title: repeated ? t('sharedHint') : undefined },
       h('span', {}, repeated ? `⧉ ${t('shared')}` : t('usedBy')),
       // An outlined number is a router that lists it switched off.
@@ -1127,6 +1129,7 @@ function inspectOther(model, n) {
       h('h2', { tabindex: '-1' }, n.name),
       h('h3', {}, t('servedBy')),
       n.providers.length ? h('ul', {}, n.providers.map(l => h('li', {}, nodeLink(`p:${l}`, l)))) : h('p', { class: 'alert' }, t('nobody')),
+      Live.model(n),
       !n.providers.length && h('button', { type: 'button', class: 'primary act-define', 'data-key': 'act-define', onclick: () => pickMember(n.name) }, t('defineIt')),
       h('h3', {}, t('usedBy')),
       h('ul', {}, routers.map(e => h('li', { class: 'row' }, numberTag(e.from), nodeLink(e.from, e.router), chip(e.member.status, edgeText(e))))),
@@ -1139,6 +1142,7 @@ function inspectOther(model, n) {
     h('p', { class: 'kicker' }, t(n.type === 'login' ? 'loginNode' : n.type === 'key' ? 'keyNode' : 'groupNode')),
     h('h2', { tabindex: '-1' }, n.name),
     h('p', { class: 'muted' }, nodeMeta(n)),
+    Live.provider(n),
     group && groupCard(group),
     h('h3', {}, t('models')),
     h('ul', {}, models.map(m => h('li', {}, nodeLink(m.id, m.name)))),
@@ -1157,6 +1161,7 @@ function inspectNothing() {
     h('h2', { tabindex: '-1' }, T[lang].problems(view.warnings.length)),
     view.warnings.length ? warningList(bySeverity(view.warnings), w => select(`r:${lower(w.router)}`, { middle: true }))
       : h('p', { class: 'muted' }, t('noWarnings')),
+    Live.overview(G.model.nodes, id => select(id, { middle: true })),
     h('h3', {}, t('groups')),
     h('p', { class: 'hint' }, t('priorityHint')),
     ...view.groups.map(groupCard),
@@ -1243,7 +1248,7 @@ function renderGraph() {
     }),
     edgesView(model, lit, reach),
     ...(model.nodes.size ? G.layout.heads.map(head => {
-      const el = h('span', { class: 'column-head' }, t(head.rank));
+      const el = h('span', { class: 'column-head' }, t(head.rank), head.rank === 'servedBy' && Live.when());
       el.style.left = `${head.x}px`;
       return el;
     }) : []),
