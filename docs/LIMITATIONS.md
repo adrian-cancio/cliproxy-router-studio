@@ -28,6 +28,7 @@ Observed with real requests to fake upstreams on cliproxy-rs 0.4.8 and CLIProxyA
 | It recovers, with cooling on | It was used again after about 60 s following a 500, and after about 1 s (cliproxy-rs) or 10 s (Go) following a 429 without `Retry-After`. |
 | It recovers after a 401 or 404, with cooling on | Still not used 90 s later. The cliproxy-rs source leaves it out for 30 minutes after 401–403 and 12 hours after 404 (read, not timed). |
 | It recovers, with session affinity on | **A session that moved to a backup stays on it** until it has been idle for `session-affinity-ttl`; each request renews that. A new session goes to the first level. A request without a session header is matched by its text. |
+| The order is changed right after a failure, with cooling on | The proxy remembers the failure by routing group and router name, not by model. A healthy model put where one failed (500) stayed left out until the cooldown ended, about 60 s; Swapping two levels right after a failure answered HTTP 503 (seen after 403 and 500, both hosts). |
 | `routing.retry.max-retry-credentials` is set | It counts accounts per request, levels included: with `1`, the request that fails does not reach the backup. |
 
 Failures of one router's member did not take a shared routing group out for the other routers that use it (checked with 401, 404, 429 and 500).
@@ -107,7 +108,7 @@ The **Test** button is the page calling `POST /v1/chat/completions` on the proxy
 
 ## Live status
 
-It is what the proxy's `auth-files` list said when the page read it (`cpa-server/src/management/auth_files.rs`; Go `internal/api/handlers/management/auth_files.go`). The page reads it on load, after a save and on **Check again**, and keeps it in memory only. It reads no usage records and calls no provider.
+In the graph it is on the provider cards and in the side panel; the list view shows the summary for each kind of login, without the per-account details. It is what the proxy's `auth-files` list said when the page read it (`cpa-server/src/management/auth_files.rs`; Go `internal/api/handlers/management/auth_files.go`). The page reads it on load, after a save and on **Check again**, and keeps it in memory only. Live status reads no usage records and calls no provider. A **Test** does not read it again: press **Check again** to see what a test changed.
 
 - **Account logins only.** API keys in the config and OpenAI-compatible providers are not in the list, so their cards say "status not reported".
 - **It is not kept up to date.** A short cooldown can be over before you look. When a retry time passes, that account or model shows as unknown until you check again.
@@ -145,7 +146,8 @@ Names are compared without case or a thinking suffix such as `(high)`, because r
 - **Failures that never reach a provider** are not recorded at all: an unknown model, no usable credential, or a member skipped while cooling.
 - **A direct request** for a model with no router leaves a count on the model's line only, or appears under "on no line" if the model is not drawn.
 - **Provider API keys** (`claude`, `codex`, `gemini` sections) record the provider as the family name and login type `apikey`. Matched on that; checked end to end with a `gemini` key, the other families only for what their records carry.
-- Counts follow the names, so after a rename or a move, earlier calls stay under the old name until they age out.
+- Counts follow the names of the router, the member and its provider group. After a rename or a move, including a backup order that moves a member to another group, earlier calls stay under the old names until they age out and are listed as on no line. While the change is only staged they stay on their connections.
+- A **Test** is a request like any other, so it is counted too.
 
 **What it costs.** The proxy delivers records in the background (cliproxy-rs spawns a task, the Go host queues them), so an answer does not wait. Delivering them is still work. Measured on cliproxy-rs 0.4.8, fake upstreams, a request through two router levels (three records), 20 in parallel:
 

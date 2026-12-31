@@ -25,7 +25,7 @@ Object.assign(T.en, {
     'A line drawn in several lanes shows the same calls in each.',
   ],
   trafficUnplaced: n => (n === 1 ? '1 call is on no line' : `${n} calls are on no line`),
-  trafficUnplacedWhy: 'Models that are in no router, names since changed, or records that fit more than one line:',
+  trafficUnplacedWhy: 'Models that are in no router, names or groups since changed, or records that fit more than one line:',
   trafficDropped: n => `${n} calls were left out: too many different connections.`,
   trafficShare: p => `${p} of this router`, trafficAverage: t => `average ${t}`, trafficLastError: s => `last: HTTP ${s}`,
   trafficIdleNote: m => `No calls in the last ${m} min.`,
@@ -53,7 +53,7 @@ Object.assign(T.es, {
     'Una línea dibujada en varios carriles muestra las mismas llamadas en cada uno.',
   ],
   trafficUnplaced: n => (n === 1 ? '1 llamada no está en ninguna línea' : `${n} llamadas no están en ninguna línea`),
-  trafficUnplacedWhy: 'Modelos que no están en ningún router, nombres que han cambiado, o registros que encajan en más de una línea:',
+  trafficUnplacedWhy: 'Modelos que no están en ningún router, nombres o grupos que han cambiado, o registros que encajan en más de una línea:',
   trafficDropped: n => `${n} llamadas se han quedado fuera: demasiadas conexiones distintas.`,
   trafficShare: p => `${p} de este router`, trafficAverage: t => `media ${t}`, trafficLastError: s => `último: HTTP ${s}`,
   trafficIdleNote: m => `Sin llamadas en los últimos ${m} min.`,
@@ -82,10 +82,10 @@ function compatProvider(group) {
 /** The names a group answers to for `name`: itself, and under the group's prefix. */
 const prefixed = (group, name) => (group?.prefix ? [name, `${group.prefix.toLowerCase()}/${name}`] : [name]);
 
-/** Does a record belong to the connection from a router to one of its members? */
-function memberCall(edge, groups) {
-  const m = edge.member;
-  const router = counted(edge.router);
+/** Does a record belong to the connection from a router to one of its members, as the
+    running config has it? */
+function memberCall({ member: m, router: of }, groups) {
+  const router = counted(of);
   const model = counted(m.name);
   if (m.list.kind === 'oauth') {
     const channel = m.list.channel.toLowerCase();
@@ -128,10 +128,12 @@ function addRow(total, r) {
 /** Place every row, or say that it has no place. */
 function placeTraffic(model, rows) {
   const groups = preview.view.groups;
+  // Records come from the running config, not from what is staged over it.
+  const running = loaded.base.groups;
   const drawn = new Set([...model.nodes.values()].filter(n => n.kind === 'model').map(n => counted(n.name)));
   // A staged connection does not exist in the running proxy yet.
   const edges = model.edges.filter(e => e.pending !== 'added');
-  const members = edges.filter(e => e.kind === 'member').map(e => [e, memberCall(e, groups)]);
+  const members = edges.filter(e => e.kind === 'member' && e.saved).map(e => [e, memberCall(e.saved, running)]);
   const served = edges.filter(e => e.kind === 'serves').map(e => [e, servedCall(e, model, groups, drawn)]);
   const byEdge = new Map();
   const unplaced = [];
@@ -148,7 +150,7 @@ function placeTraffic(model, rows) {
     // A router inside one provider asks under its own name: the same calls are what
     // that provider served for the member.
     const only = member.length === 1 ? member[0][0] : null;
-    const group = only?.member.list.kind === 'compat' ? groups[only.member.list.group] : null;
+    const group = only?.saved.member.list.kind === 'compat' ? running[only.saved.member.list.group] : null;
     if (group && !group.points_here) {
       const line = served.find(([e]) => e.from === only.to && model.nodes.get(e.to).group === group.index);
       if (line) serves.add(line[0]);
@@ -172,7 +174,7 @@ function duration(ms) {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   return `${(ms / 1000).toFixed(ms < 9950 ? 1 : 0)} s`;
 }
-const elapsed = s => (s < 60 ? `<${T[lang].trafficMinutes(1)}` : T[lang].trafficMinutes(Math.floor(s / 60)));
+const countingFor = s => (s < 60 ? `<${T[lang].trafficMinutes(1)}` : T[lang].trafficMinutes(Math.floor(s / 60)));
 const compact = n => (n < 10000 ? n : `${Math.round(n / 1000)}k`);
 const averageOf = c => (c.ok ? c.time / c.ok : null);
 
@@ -349,7 +351,7 @@ function trafficStrip(staged, saved) {
       WINDOWS.map(m => h('button', { type: 'button', class: 'small', 'data-key': `traffic-${m}`, 'data-minutes': m, 'aria-pressed': String(m === Traffic.minutes), onclick: () => trafficWindow(m) }, t('trafficMinutes')(m)))),
     h('span', { id: 'traffic-state', class: failed ? 'failing' : '' }, calls
       ? [t('trafficCalls')(calls), failed && t('trafficFailed')(failed)].filter(Boolean).join(' · ')
-      : `${t('trafficNone')(report.minutes)} ${t('trafficSince')(elapsed(report.seconds))}`),
+      : `${t('trafficNone')(report.minutes)} ${t('trafficSince')(countingFor(report.seconds))}`),
     Traffic.error && h('span', { class: 'failing' }, t('trafficError')),
     stopping,
     h('span', { class: 'spacer' }),

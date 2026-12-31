@@ -203,7 +203,9 @@ function probeTarget(router, member) {
   const name = member ? member.name : router;
   const routers = new Map(loaded.base.routers.map(r => [lower(r.name), r]));
   const saved = routers.get(lower(router));
-  const entry = member && saved?.members.find(m => m.name === member.name && listId(m.list) === listId(member.list));
+  // A staged backup order moves a member to another list; its name is what gets called.
+  const copies = member ? saved?.members.filter(m => m.name === member.name) || [] : [];
+  const entry = copies.find(m => listId(m.list) === listId(member.list)) || copies.find(m => m.enabled) || copies[0];
   if (!saved || saved.name !== router || member && !entry) return { name, blocked: T[lang].probeUnsaved(member ? `${router} → ${name}` : router) };
   // Another provider's model goes by its own name; the proxy may not offer it under that one.
   if (member && entry.list.kind === 'compat' && !loaded.base.groups[entry.list.group].points_here

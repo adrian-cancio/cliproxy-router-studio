@@ -314,7 +314,7 @@ const Live = (() => {
   }
 
   /** In the overview: every kind of login, whether or not a router uses it. */
-  function overview(nodes, open) {
+  function overview(nodes = new Map(), open) {
     if (!data) return null;
     const channels = [...new Set(data.accounts.map(a => a.provider))].filter(Boolean).sort();
     return section(header(),

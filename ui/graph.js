@@ -128,7 +128,7 @@ function graphModel() {
     beforeRouters.set(renamed(r.name), r);
     for (const m of r.members) {
       const target = m.router ? renamed(m.name) : m.name;
-      before.set(memberId(renamed(r.name), { ...m, name: target }), { router: r, m: { ...m, name: target } });
+      before.set(memberId(renamed(r.name), { ...m, name: target }), { router: r, m: { ...m, name: target }, was: m });
     }
   }
 
@@ -173,6 +173,8 @@ function graphModel() {
     const id = memberId(from.name, m);
     const old = before.get(id) || oldCopy(from.name, m.name);
     const edge = { id, from: from.id, to: to.id, kind: 'member', member: m, router: from.name, state: 'ok', backup: false, pending: null };
+    // What the running proxy has for this connection; staged changes may rename or move it.
+    if (old) edge.saved = { router: old.router.name, member: old.was };
     if (ghost) Object.assign(edge, { state: 'removed', pending: 'removed' });
     else {
       const r = byName.get(lower(from.name));
@@ -579,15 +581,19 @@ const zoomCentre = factor => {
   zoomAt(factor, c.clientWidth / 2, c.clientHeight / 2);
 };
 
+/** The height the floating tools cover: they take a second row when they do not fit. */
+const toolsRoom = c => Math.max(52, (c.querySelector('.canvas-tools')?.offsetHeight || 0) + 14);
+
 /** Show the graph; unless asked for everything, never so small it cannot be read. */
 function fit(everything) {
   const c = $('canvas');
   const l = G.layout;
   if (!c || !l || !c.clientWidth) return;
   const least = everything === true ? 0.2 : G.narrow ? 0.72 : 0.78;
-  G.z = Math.max(least, Math.min(1.15, (c.clientWidth - 8) / l.width, (c.clientHeight - 90) / l.height));
+  const top = toolsRoom(c);
+  G.z = Math.max(least, Math.min(1.15, (c.clientWidth - 8) / l.width, (c.clientHeight - top - 38) / l.height));
   G.x = Math.max(4, (c.clientWidth - l.width * G.z) / 2);
-  G.y = Math.max(52, (c.clientHeight - l.height * G.z) / 2);
+  G.y = Math.max(top, (c.clientHeight - l.height * G.z) / 2);
   transform();
 }
 
@@ -605,11 +611,14 @@ function reveal(id, middle = false) {
   const visible = sheet ? Math.max(110, sheet.getBoundingClientRect().top - c.getBoundingClientRect().top) : c.clientHeight;
   if (middle) {
     G.x += c.clientWidth / 2 - (left + w / 2);
-    G.y += visible / 2 - (top + tall / 2);
+    // Above a sheet there is little room: centre in what the tools leave free.
+    const above = sheet ? Math.max(0, Math.min(toolsRoom(c), visible - tall)) : 0;
+    G.y += (above + visible) / 2 - (top + tall / 2);
   } else {
     if (left < 8) G.x += 8 - left;
     else if (left + w > c.clientWidth - 8) G.x += c.clientWidth - 8 - left - w;
-    if (top < 52) G.y += 52 - top;
+    const room = toolsRoom(c);
+    if (top < room) G.y += room - top;
     else if (top + tall > visible - 8) G.y += visible - 8 - top - tall;
   }
   transform();
@@ -1307,7 +1316,13 @@ function renderGraph() {
   const scrolls = ['#palette .items', '#inspector'].map(at => [at, document.querySelector(at)?.scrollTop || 0]);
   $('app').replaceChildren(h('div', { class: 'studio', 'data-sheet': G.sheet || undefined }, palette(), canvas, inspector(full)));
   for (const [at, top] of scrolls) document.querySelector(at).scrollTop = top;
-  if (!G.fitted) { fit(); G.fitted = true; } else transform();
+  // A selection adds a tool; if that adds a row, the drawing moves down with it.
+  const room = toolsRoom(canvas);
+  if (!G.fitted) { fit(); G.fitted = true; } else {
+    G.y += room - (G.room || room);
+    transform();
+  }
+  G.room = room;
   // A change moves things: keep what was being edited on screen.
   if (G.ops !== ops.length && G.selected) reveal(G.selected);
   G.ops = ops.length;

@@ -514,8 +514,8 @@ function routerNode(router, path, byName, nested = false) {
         m.status === 'cannot-answer' && h('span', { class: 'why' }, T[lang].why[m.reason]),
         loops && badge('cycle', t('cycleBadge')),
         h('span', { class: 'muted break' }, [listLabel(m.list), ...m.sources.filter(s => m.status !== 'upstream' && s !== `login:${m.list.channel}`)].join(' · '), m.priority ? ` · ${t('priority')} ${m.priority}` : ''),
-        h('span', { class: 'spacer' }),
         trafficNote(router.name, m),
+        h('span', { class: 'spacer' }),
         probeButton(router.name, m, { class: 'small' }),
         h('button', { class: 'small act-member-toggle', onclick: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) }, m.enabled ? t('disable') : t('enable')),
         h('button', { class: 'small act-member-replace', onclick: () => replaceMember(router.name, m) }, t('replaceMore')),
@@ -649,11 +649,13 @@ function renderList() {
   const view = preview.view;
   const byName = new Map(view.routers.map(r => [r.name.toLowerCase(), r]));
   const s = view.settings;
-  $('app').replaceChildren(
+  const live = Live.overview();
+  $('app').replaceChildren(...[
     h('h2', {}, t('warnings')),
     h('div', { class: 'card', id: 'warnings' }, view.warnings.length
       ? warningList(view.warnings)
       : h('span', { class: 'muted' }, t('noWarnings'))),
+    live && h('div', { class: 'card', id: 'live-status' }, live),
     h('div', { class: 'row heading' }, h('h2', {}, t('routers')), h('span', { class: 'spacer' }),
       h('button', { type: 'button', class: 'primary', id: 'list-new', onclick: () => pickMember(null) }, `+ ${t('newRouter')}`)),
     h('div', { id: 'routers' }, view.routers.length
@@ -668,7 +670,8 @@ function renderList() {
     h('div', { class: 'card' },
       h('div', {}, `${t('strategy')}: ${s.strategy}`),
       h('div', {}, `${t('affinity')}: ${s.session_affinity ? t('yes') : t('no')}${s.session_affinity_ttl ? ` (${s.session_affinity_ttl})` : ''}`),
-      h('p', { class: 'hint' }, t('routingHint'))));
+      h('p', { class: 'hint' }, t('routingHint'))),
+  ].filter(Boolean));
 }
 
 function showTab(name) {

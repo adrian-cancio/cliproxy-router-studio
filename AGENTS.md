@@ -1,8 +1,9 @@
 # Router Studio
 
-Management CLIProxy plugin: a visual router editor, with opt-in live traffic counters. Read `README.md` for the layout.
+Management CLIProxy plugin: a visual router editor with backup order, live account status, a Test button and opt-in live traffic counters. Read `README.md` for the layout.
 
 - Declare only `management_api`, plus `usage_plugin` while `traffic: true`. Nothing in a request's path: the plugin must never change a model request or make its answer wait.
+- The only model request is the Test button's: sent by the page, on a click, never in the background.
 - Traffic keeps counters only, in memory, bounded. Read no key, account, id or error-text field from a usage record.
 - Config changes go through the native Management API; never write the file directly.
 - Edits replace only their own lines. Every new operation needs a comment-preservation test.
@@ -10,6 +11,8 @@ Management CLIProxy plugin: a visual router editor, with opt-in live traffic cou
 - Show in the UI only what native routing does; document gaps in `docs/LIMITATIONS.md`.
 - Both views stage the same operations; a change to one needs the other checked (`e2e/run.mjs` drives the list, `e2e/graph.mjs` the graph).
 - A change to the drawing must keep `e2e/layout.mjs` passing: no shared endpoints, no overlapping lines, no text outside its card.
+- The features share the graph, the top bar and the panels: `e2e/combined.mjs` (part of `run.mjs`) checks them all on at once, desktop and 390px.
+- The page's scripts share one global scope: a top-level name used twice stops a whole script.
 - Checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, then `node e2e/{run,fixtures,stress,traffic}.mjs`.
 - Test only against throwaway proxies with fake data, never a real instance.
 - The Go CLIProxyAPI rewrites the file on save: check config-format changes against it too (`CLIPROXY_BIN`).

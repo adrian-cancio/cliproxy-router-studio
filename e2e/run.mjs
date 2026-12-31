@@ -10,6 +10,7 @@ import { graphChecks } from './graph.mjs';
 import { layoutChecks } from './layout.mjs';
 import { liveChecks } from './live.mjs';
 import { memberChecks } from './members.mjs';
+import { combinedChecks } from './combined.mjs';
 import { probeChecks } from './probe.mjs';
 import { BASE, CLIENT_KEY, CONFIG, DIR, MGMT_KEY, sleep, start } from './harness.mjs';
 
@@ -307,6 +308,7 @@ try {
   await memberChecks({ page, check, shots });
   await fallbackChecks({ page, check, shots });
   await liveChecks({ page, check, shots });
+  await combinedChecks({ page, check, shots });
   check('graph: no script errors, CSP violations or outside requests', () => {
     assert.deepEqual(page.errors.slice(soFar).filter((e) => !/favicon/.test(e)), []);
     assert.deepEqual(page.requests.slice(asked).filter((u) => !u.startsWith(BASE) && !u.startsWith('about:') && !u.startsWith('data:')), []);

@@ -179,16 +179,16 @@ The `⋯` button on a router, in the side panel or on its card, has every action
 - **Who connects what:** follow the colour, or the router's number where several lines meet. Hover to light a whole path.
 - **State** is never only colour: `off` is grey and dashed, `✕` cannot answer, `!` provider off, long dashes `backup`, moving dashes `loop`.
 - **Test:** on a router or a member (in the graph: in the details panel or `⋯`). A dialog says what will be called; nothing is sent until you press **Send test**, and it uses quota. It tests the saved config, signed with the first key in `access.api-keys`, and calls a *name*, so it cannot prove that one particular connection works ([why](docs/LIMITATIONS.md#testing)).
-- **Right now:** under its configured state, a provider card says what the proxy reports about its accounts: `✓` ready, `◷` cooling down (with the time), `✕` error, `‖` disabled, `?` unknown. Details per account and model are in the side panel. It is read when the page loads, after a save, and with **Check again**; it is never polled, and the time it was read is written above the column.
-
-![Live status of two Claude logins, one cooling down](docs/images/live-status.png)
+- **Right now:** under its configured state, a provider card says what the proxy reports about its accounts: `✓` ready, `◷` cooling down (with the time), `✕` error, `‖` disabled, `?` unknown. Details per account and model are in the side panel. It is read when the page loads, after a save, and with **Check again**; it is never polled, and the time it was read is written above the column. The list view shows the summary for each kind of login.
 - **Add a member:** drag a model or router onto a router (on touch, by its handle), or use `+` or `⋯`.
 - **Change or remove:** select a router, connection, model or provider; actions are in the details panel. Removing the last member leaves an empty router that accepts members again.
 - **Move around:** drag, scroll to zoom, `Fit`. With the canvas focused, arrows pan, `+`/`-` zoom, `0` fits. `Ctrl+Z` takes back the last staged step.
 
+![Live status of two Claude logins, one cooling down](docs/images/live-status.png)
+
 ## Compatibility
 
-Plugin ABI v1, plugin id `router-studio`. Unless a row says otherwise, the checks were run on v0.3.3; v0.3.4 has the same plugin code and adds the Windows arm64 build.
+Plugin ABI v1, plugin id `router-studio`. Unless a row says otherwise, the checks were run on v0.3.3; v0.3.4 has the same plugin code and adds the Windows arm64 build. Backup order, live status, the Test button and live traffic are newer than v0.3.4 and not in a release: they were checked on Linux x86-64 only, with cliproxy-rs 0.4.8 and CLIProxyAPI 8.1.41.
 
 | Build | Checked |
 | --- | --- |
@@ -224,7 +224,7 @@ cargo build --release          # target/release/librouter_studio.so
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-node e2e/run.mjs               # browser checks (Node 22+, Chrome; several minutes)
+node e2e/run.mjs               # browser checks, combined.mjs included (Node 22+, Chrome; several minutes)
 node e2e/fixtures.mjs          # comments survive saving through the proxy
 node e2e/stress.mjs            # random edits, each compared with its preview
 node e2e/traffic.mjs           # live traffic: counts, drawing, privacy and delay
@@ -249,8 +249,9 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 | `src/fallback.rs` | Backup levels as provider group priorities |
 | `ui/probe.js` | The Test button |
 | `ui/live.js` | What the proxy reports about each account now |
+| `ui/fallback.js` | The backup order editor |
 | `ui/traffic.js` | Live traffic numbers on the connections |
-| `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `fallback.js`, `app.js` |
+| `ui/` | The page: `graph.js`, `layout.js`, `manage.js`, `app.js` |
 
 ## License
 
