@@ -43,12 +43,13 @@ function rootsOf(model) {
   return roots;
 }
 
-/** One lane holding everything, or one per top router with all that it reaches. */
-function lanesOf(model, grouped) {
+/** One lane holding everything, or one per top router with all that it reaches.
+    Routers in `also` get a lane of their own after those. */
+function lanesOf(model, grouped, also = []) {
   if (!grouped) return [{ root: null, nodes: [...model.nodes.keys()], edges: model.edges }];
   const from = new Map();
   for (const e of model.edges) from.set(e.from, [...(from.get(e.from) || []), e]);
-  return rootsOf(model).map(root => {
+  return [...new Set([...rootsOf(model), ...[...also].filter(id => model.nodes.has(id))])].map(root => {
     const seen = new Set();
     const visit = id => {
       if (seen.has(id) || !model.nodes.has(id)) return;
@@ -351,7 +352,7 @@ function layout(model, lanes, heights, labels, narrow, room = {}) {
   // Room before the first turn for the labels that start in that gap.
   const stubs = new Map();
   for (const l of links) {
-    const wide = labels(l.edge);
+    const wide = labels(l.edge, lanes[l.from.lane].root);
     if (wide) stubs.set(l.from.rank, Math.max(stubs.get(l.from.rank) || 0, wide + 10));
   }
   const stubAt = gap => stubs.get(gap) || space.stub;

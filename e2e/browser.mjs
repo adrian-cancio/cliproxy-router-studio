@@ -8,11 +8,13 @@ export async function launch(dir) {
   const bin = process.env.CHROME_BIN || 'google-chrome';
   const profile = path.join(dir, 'chrome');
   const tmp = path.join(dir, 'tmp');
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  // Left by an earlier browser, it would send us to a port nothing listens on.
+  fs.rmSync(portFile, { force: true });
   const chrome = spawn(bin, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', 'about:blank',
   ], { env: { ...process.env, TMPDIR: tmp }, stdio: 'ignore' });
-  const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, 'utf8').includes('\n'); i++) {
     if (i > 600) { chrome.kill(); throw new Error('Chrome did not start'); }
     await sleep(100);

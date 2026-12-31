@@ -204,7 +204,9 @@ try {
   const raw = JSON.stringify(counted);
   check('the counts hold no key, prompt, address or session', () => {
     for (const secret of ['SECRET-PROMPT', CLIENT_KEY, 'demo-upstream-key', MGMT_KEY, '127.0.0.1', 'derived:', 'config-inline']) assert.ok(!raw.includes(secret), secret);
-    assert.deepEqual(Object.keys(counted.rows[0]).sort(), ['alias', 'failed', 'last_status', 'latency_ms', 'model', 'oauth', 'ok', 'provider']);
+    const fields = ['alias', 'failed', 'last_status', 'latency_ms', 'model', 'oauth', 'ok', 'provider'];
+    for (const r of counted.rows) assert.deepEqual(Object.keys(r).filter((k) => k !== 'unlinked').sort(), fields);
+    for (const c of counted.chains) assert.deepEqual(Object.keys(c).sort(), [...fields, 'settled', 'start', 'sure'].sort());
   });
   await page.until('document.querySelector(".tag.traffic.failing")', 'numbers on the graph');
   await sleep(3500);
@@ -233,7 +235,7 @@ try {
   await page.click('.legend summary');
   check('the legend and the notes say what the drawing means and what cannot be known', () => {
     for (const words of ['thicker: more calls', 'hairline: no calls', 'some calls failed']) assert.ok(legend.includes(words), words);
-    for (const words of ['one attempt', 'cannot be followed through several levels', 'added together']) assert.ok(about.includes(words), words);
+    for (const words of ['one attempt', 'attributed to no lane', 'added together']) assert.ok(about.includes(words), words);
   });
   const found = await page.run(INSPECT);
   check('with numbers on it the graph still has no overlaps or covered text', () => clean(found, 'traffic wide'));
@@ -436,3 +438,6 @@ try {
   streamer.closeAllConnections();
   streamer.close();
 }
+
+// Shared nested routers: each lane counts only its own chains.
+await import('./chains.mjs');

@@ -734,7 +734,7 @@ function moveFocus(key, arrow) {
 
 /** A top router's path is its own lane; anything else is lit wherever it is repeated. */
 function laneOf(id) {
-  const at = G.layout?.grouped ? G.layout.bands.findIndex(b => b.root === id) : -1;
+  const at = G.layout?.grouped ? G.layout.bands.findIndex(b => b.root === id && !Traffic.direct.has(id)) : -1;
   return at < 0 ? null : String(at);
 }
 
@@ -857,8 +857,8 @@ function tagText(e) {
   return e.backup ? word(`${t('backup')} ${e.level}`, `${t('backup')[0].toUpperCase()}${e.level}`) : '';
 }
 
-const tagWidth = e => {
-  const traffic = trafficWidth(e);
+const tagWidth = (e, root) => {
+  const traffic = trafficWidth(e, root);
   if (traffic) return traffic;
   const text = e.kind === 'member' ? tagText(e) : '';
   return text ? Math.max(18, Math.ceil([...text].length * 6.2) + 10) : 0;
@@ -877,6 +877,7 @@ function edgesView(model, lit, reach) {
     const e = l.edge;
     const chosen = laneOf(G.selected);
     const lane = l.from.lane;
+    const top = G.layout.bands[lane]?.root;
     const dim = lit && (!lit.edges.has(e.id) || chosen !== null && String(lane) !== chosen) ? ' dim' : '';
     const number = e.kind === 'member' ? G.numbers.get(e.from) : 0;
     const colour = number ? hue(number) : 'neutral';
@@ -885,14 +886,14 @@ function edgesView(model, lit, reach) {
     const idle = `${e.state !== 'removed' && !live.edges.has(e.id) ? ' idle' : ''}${off}`;
     const classes = `edge ${colour} ${e.state}${e.backup ? ' backup' : ''}${e.pending ? ` pending-${e.pending}` : ''}${G.selected === e.id ? ' selected' : ''}${dim}${idle}`;
     if (e.pending || G.selected === e.id) root.append(svg('path', { d: l.d, class: `halo ${G.selected === e.id ? `selected ${colour}` : e.pending}${dim}`, 'data-of': e.id, 'data-lane': lane }));
-    root.append(trafficWeigh(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-lane': lane, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${off ? 'off' : colour})` : undefined }), e));
+    root.append(trafficWeigh(svg('path', { d: l.d, class: classes, 'data-edge': e.id, 'data-of': e.id, 'data-lane': lane, 'data-link': l.key, 'marker-end': number ? `url(#arrow-${off ? 'off' : colour})` : undefined }), e, top));
     const over = { onpointerenter: ev => { if (ev.pointerType === 'mouse') spotlight(e.id); }, onpointerleave: () => spotlight(null) };
-    const counts = trafficMark(l, e, `${dim}${idle}`, e.kind === 'member' ? { onclick: () => select(e.id), ...over } : {});
+    const counts = trafficMark(l, e, top, `${dim}${idle}`, e.kind === 'member' ? { onclick: () => select(e.id), ...over } : {});
     if (counts) marks.push(counts);
     if (e.kind !== 'member') continue;
     const text = counts ? '' : tagText(e);
     if (text) {
-      const width = tagWidth(e);
+      const width = tagWidth(e, top);
       const x = l.start[0] + 6;
       const y = l.start[1];
       marks.push(svg('g', { class: `tag ${e.state}${e.pending ? ` pending-${e.pending}` : ''}${dim}${idle}`, 'data-of': e.id, 'data-lane': lane, onclick: () => select(e.id), ...over },
@@ -1247,11 +1248,12 @@ function renderGraph() {
     };
   }
   const lanesMode = grouped(full);
-  const lanes = lanesOf(model, lanesMode);
+  const lanes = lanesOf(model, lanesMode, Traffic.direct);
   const times = new Map();
   for (const lane of lanes) for (const id of lane.nodes) times.set(id, (times.get(id) || 0) + 1);
   const reach = reachIn(full, lanes);
-  const offAnywhere = id => lanes.some((lane, i) => lane.nodes.includes(id) && !reach[i].kept.nodes.has(id));
+  // A lane for direct calls repeats what is drawn above; it switches nothing off.
+  const offAnywhere = id => lanes.some((lane, i) => !Traffic.direct.has(lane.root) && lane.nodes.includes(id) && !reach[i].kept.nodes.has(id));
   const about = id => {
     const n = model.nodes.get(id);
     return { users: n.kind === 'provider' ? [] : usersOf(full, id), repeated: n.kind !== 'provider' && times.get(id) > 1, off: offAnywhere(id) };
@@ -1266,7 +1268,7 @@ function renderGraph() {
   const used = new Set();
   const world = h('div', { class: 'world' },
     G.layout.grouped && G.layout.bands.map(band => {
-      const el = h('div', { class: `lane ${hue(G.numbers.get(band.root))}`, 'data-lane': band.root, 'aria-hidden': 'true' });
+      const el = h('div', { class: `lane ${hue(G.numbers.get(band.root))}${Traffic.direct.has(band.root) ? ' direct' : ''}`, 'data-lane': band.root, 'aria-hidden': 'true' });
       Object.assign(el.style, { top: `${band.y}px`, height: `${band.h}px`, width: `${G.layout.width}px` });
       return el;
     }),

@@ -2,14 +2,17 @@
 //!
 //! A record also carries client and upstream keys, login file names, session ids
 //! and error text. Only the fields of [`Record`] are read; nothing else is kept.
+//! Its trace ids are used to join the levels of nested routers, see [`crate::chains`].
 
+use crate::chains::{Call, Chains};
 use crate::yaml;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 /// One counter per minute is kept, this many at most.
@@ -28,6 +31,22 @@ pub struct Report {
     /// Records left out because the table was full.
     pub dropped: u64,
     pub rows: Vec<Count>,
+    /// The same calls again, told apart by the name each chain started with.
+    pub chains: Vec<Chained>,
+}
+
+/// One connection's calls from the chains that started with one name.
+#[derive(Debug, Serialize)]
+pub struct Chained {
+    /// The name the client asked for, as far as the records say.
+    pub start: String,
+    /// Nothing can still turn out to have called `start`.
+    pub settled: bool,
+    /// False when another call may have made the first request: `start` may then not
+    /// be what the client asked for. Only matters for a name that routers call.
+    pub sure: bool,
+    #[serde(flatten)]
+    pub count: Count,
 }
 
 /// One connection as far as a record can tell it apart.
@@ -45,6 +64,14 @@ pub struct Count {
     pub latency_ms: Option<u64>,
     /// HTTP status of the most recent failure in the window, 0 if unknown.
     pub last_status: u16,
+    /// Calls that were answered without naming a request they made. Only in
+    /// `rows`: on a connection back into the proxy it means the host gives no link.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unlinked: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Default)]
@@ -55,24 +82,82 @@ pub struct Store {
     dropped: u64,
     /// The minute the table was last swept for quiet rows.
     swept: u64,
-    rows: BTreeMap<Key, VecDeque<Slot>>,
+    rows: BTreeMap<Arc<Key>, VecDeque<Slot>>,
+    chains: Chains,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Key {
+pub(crate) struct Key {
     provider: String,
     oauth: bool,
-    alias: String,
-    model: String,
+    pub(crate) alias: String,
+    pub(crate) model: String,
 }
 
-#[derive(Debug, Default)]
-struct Slot {
-    minute: u64,
-    ok: u64,
-    failed: u64,
-    latency_ms: u64,
-    last_status: u16,
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Slot {
+    pub(crate) minute: u64,
+    pub(crate) ok: u64,
+    pub(crate) failed: u64,
+    pub(crate) latency_ms: u64,
+    pub(crate) last_status: u16,
+    pub(crate) unlinked: u64,
+}
+
+impl Slot {
+    /// An empty counter for `minute`.
+    pub(crate) fn at(minute: u64) -> Slot {
+        Slot {
+            minute,
+            ..Slot::default()
+        }
+    }
+
+    /// One call.
+    pub(crate) fn of(minute: u64, failed: bool, status: u16, latency_ms: u64) -> Slot {
+        Slot {
+            minute,
+            ok: u64::from(!failed),
+            failed: u64::from(failed),
+            latency_ms: if failed { 0 } else { latency_ms },
+            last_status: if failed { status } else { 0 },
+            unlinked: 0,
+        }
+    }
+
+    /// Add later calls; the minute stays.
+    pub(crate) fn add(&mut self, other: &Slot) {
+        self.ok += other.ok;
+        self.failed += other.failed;
+        self.latency_ms += other.latency_ms;
+        self.unlinked += other.unlinked;
+        if other.failed > 0 {
+            self.last_status = other.last_status;
+        }
+    }
+
+    fn count(&self, key: &Key) -> Count {
+        Count {
+            provider: key.provider.clone(),
+            oauth: key.oauth,
+            alias: key.alias.clone(),
+            model: key.model.clone(),
+            ok: self.ok,
+            failed: self.failed,
+            latency_ms: self.latency_ms.checked_div(self.ok),
+            last_status: self.last_status,
+            unlinked: self.unlinked,
+        }
+    }
+}
+
+/// The calls of the minutes after `minute - minutes`.
+fn window<'a>(slots: impl IntoIterator<Item = &'a Slot>, minutes: u64, minute: u64) -> Slot {
+    let mut total = Slot::default();
+    for slot in slots.into_iter().filter(|s| s.minute + minutes > minute) {
+        total.add(slot);
+    }
+    total
 }
 
 /// The part of the host's `pluginapi.UsageRecord` that is read. Its other fields
@@ -89,6 +174,36 @@ struct Record {
     latency: i64,
     failure: Failure,
     generate: Option<bool>,
+    #[serde(rename = "TraceID")]
+    trace_id: String,
+    response_headers: Option<Headers>,
+}
+
+/// The one reply header that is read.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Headers {
+    #[serde(rename = "X-Cpa-Trace-Id")]
+    trace: Option<Vec<String>>,
+    /// Only whether there was any.
+    #[serde(flatten)]
+    others: BTreeMap<String, IgnoredAny>,
+}
+
+impl Record {
+    /// The request this call made of a proxy, from the `time-credential-trace` id
+    /// in its reply.
+    fn child(&self) -> Option<&str> {
+        let id = self.response_headers.as_ref()?.trace.as_ref()?.first()?;
+        id.splitn(3, '-').nth(2).filter(|t| !t.is_empty())
+    }
+
+    /// No reply came back to read headers from: cancelled, or the connection broke.
+    fn unheard(&self) -> bool {
+        self.response_headers
+            .as_ref()
+            .is_none_or(|h| h.trace.is_none() && h.others.is_empty())
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -115,6 +230,7 @@ impl Store {
             dropped: 0,
             swept: 0,
             rows: BTreeMap::new(),
+            chains: Chains::new(),
         }
     }
 
@@ -133,6 +249,7 @@ impl Store {
 
     pub fn clear(&mut self, now: u64) {
         self.rows.clear();
+        self.chains.clear(now);
         self.dropped = 0;
         self.swept = 0;
         self.since = now;
@@ -147,6 +264,10 @@ impl Store {
         };
         // A connection warm-up asks for no answer.
         if record.generate == Some(false) || record.provider.is_empty() || record.model.is_empty() {
+            // Not counted, but a request it made is not a client's own.
+            if record.child().is_some() {
+                self.chains.doubt(now);
+            }
             return;
         }
         let model = name(&record.model);
@@ -165,6 +286,7 @@ impl Store {
             .any(|s| s.len() > MAX_NAME)
         {
             self.dropped += 1;
+            self.chains.doubt(now);
             return;
         }
         let minute = now / 60;
@@ -177,9 +299,29 @@ impl Store {
             }
             if self.rows.len() >= MAX_ROWS {
                 self.dropped += 1;
+                self.chains.doubt(now);
                 return;
             }
         }
+        // The chains count under the same copy of the names as the totals.
+        let key = match self.rows.get_key_value(&key) {
+            Some((held, _)) => held.clone(),
+            None => Arc::new(key),
+        };
+        let status = u16::try_from(record.failure.status_code).unwrap_or(0);
+        let latency_ms = u64::try_from(record.latency).unwrap_or(0) / 1_000_000;
+        self.chains.add(
+            &Call {
+                trace: record.trace_id.trim(),
+                child: record.child(),
+                key: &key,
+                failed: record.failed,
+                status,
+                latency_ms,
+                unheard: record.unheard(),
+            },
+            now,
+        );
         let slots = self.rows.entry(key).or_default();
         while slots.front().is_some_and(|s| s.minute + MINUTES <= minute) {
             slots.pop_front();
@@ -190,15 +332,12 @@ impl Store {
                 ..Slot::default()
             });
         }
-        let Some(slot) = slots.back_mut() else {
-            return;
-        };
-        if record.failed {
-            slot.failed += 1;
-            slot.last_status = u16::try_from(record.failure.status_code).unwrap_or(0);
-        } else {
-            slot.ok += 1;
-            slot.latency_ms += u64::try_from(record.latency).unwrap_or(0) / 1_000_000;
+        if let Some(slot) = slots.back_mut() {
+            let mut call = Slot::of(minute, record.failed, status, latency_ms);
+            // A refusal with no id made no request: only an answer must have made one.
+            call.unlinked =
+                u64::from(!record.failed && record.child().is_none() && !record.unheard());
+            slot.add(&call);
         }
     }
 
@@ -207,25 +346,17 @@ impl Store {
         let minutes = minutes.clamp(1, MINUTES);
         let minute = now / 60;
         let rows = self.rows.iter().filter_map(|(key, slots)| {
-            let mut total = Slot::default();
-            for slot in slots.iter().filter(|s| s.minute + minutes > minute) {
-                total.ok += slot.ok;
-                total.failed += slot.failed;
-                total.latency_ms += slot.latency_ms;
-                if slot.failed > 0 {
-                    total.last_status = slot.last_status;
-                }
+            let total = window(slots, minutes, minute);
+            (total.ok + total.failed > 0).then(|| total.count(key))
+        });
+        let mut chains: BTreeMap<(&str, bool, bool, &Key), Slot> = BTreeMap::new();
+        self.chains.totals(now, |t, slot| {
+            if slot.minute + minutes > minute {
+                chains
+                    .entry((t.start, t.settled, t.sure, t.key))
+                    .or_default()
+                    .add(slot);
             }
-            (total.ok + total.failed > 0).then(|| Count {
-                provider: key.provider.clone(),
-                oauth: key.oauth,
-                alias: key.alias.clone(),
-                model: key.model.clone(),
-                ok: total.ok,
-                failed: total.failed,
-                latency_ms: total.latency_ms.checked_div(total.ok),
-                last_status: total.last_status,
-            })
         });
         Report {
             enabled: self.on,
@@ -233,6 +364,19 @@ impl Store {
             seconds: now.saturating_sub(self.since).min(minutes * 60),
             dropped: self.dropped,
             rows: rows.collect(),
+            chains: chains
+                .into_iter()
+                .map(|((start, settled, sure, key), mut total)| {
+                    // Only the totals need to say this.
+                    total.unlinked = 0;
+                    Chained {
+                        start: start.to_owned(),
+                        settled,
+                        sure,
+                        count: total.count(key),
+                    }
+                })
+                .collect(),
         }
     }
 
@@ -300,6 +444,8 @@ pub fn answer(request: &Value) -> Value {
     if asked["clear"] == true {
         store.clear(now);
     }
+    // Ids are forgotten when their time is up, also when no new record comes.
+    store.chains.sweep(now);
     json!(store.report(asked["minutes"].as_u64().unwrap_or(15), now))
 }
 
@@ -311,6 +457,7 @@ pub fn forget() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chains::{FORGET, HOLD, HOLD_FAILED, MAX_LINKS, MAX_MADE, MAX_OPEN, MAX_PARTS};
     use serde_json::{Value, json};
 
     fn usage(provider: &str, alias: &str, model: &str, failed: bool, ms: u64) -> Value {
@@ -476,5 +623,338 @@ mod tests {
         store.record(b"not json", 1);
         store.record(b"{}", 1);
         assert!(store.report(5, 2).rows.is_empty());
+    }
+
+    /* ---- which name a chain started with ---- */
+
+    /// A record of one level: `trace` asked for `alias` and `provider` was sent `model`.
+    /// `child` is the request that made, named in the reply headers.
+    fn level(trace: &str, alias: &str, model: &str, child: Option<&str>) -> Value {
+        let mut record = usage("hub", alias, model, false, 100);
+        record["TraceID"] = trace.into();
+        record["ResponseHeaders"] = match child {
+            Some(child) => {
+                json!({"Content-Type": ["x"], "X-Cpa-Trace-Id": [format!("20260101000000-ab-{child}")]})
+            }
+            None => json!({"Content-Type": ["x"]}),
+        };
+        record
+    }
+
+    fn failed(mut record: Value) -> Value {
+        record["Failed"] = true.into();
+        record["Failure"]["StatusCode"] = 500.into();
+        record
+    }
+
+    /// (start, alias, model, ok, failed, settled, sure)
+    type Line = (String, String, String, u64, u64, bool, bool);
+    fn chains(store: &Store, now: u64) -> Vec<Line> {
+        let lines = store.report(15, now).chains.into_iter();
+        lines
+            .map(|c| {
+                let n = c.count;
+                (c.start, n.alias, n.model, n.ok, n.failed, c.settled, c.sure)
+            })
+            .collect()
+    }
+    fn line(start: &str, alias: &str, model: &str, ok: u64, failed: u64) -> Line {
+        let s = str::to_owned;
+        (s(start), s(alias), s(model), ok, failed, true, true)
+    }
+
+    #[test]
+    fn each_chain_keeps_to_the_name_it_started_with() {
+        let mut store = on();
+        // Two identical calls at once, children finishing first, interleaved.
+        for record in [
+            level("leaf-1", "leaf", "real", None),
+            level("leaf-2", "leaf", "real", None),
+            level("mid-2", "mid", "leaf", Some("leaf-2")),
+            level("mid-1", "mid", "leaf", Some("leaf-1")),
+            level("top-1", "top-a", "mid", Some("mid-1")),
+            level("top-2", "top-b", "mid", Some("mid-2")),
+        ] {
+            put(&mut store, &record, 10);
+        }
+        assert_eq!(
+            chains(&store, 10 + HOLD),
+            [
+                line("top-a", "leaf", "real", 1, 0),
+                line("top-a", "mid", "leaf", 1, 0),
+                line("top-a", "top-a", "mid", 1, 0),
+                line("top-b", "leaf", "real", 1, 0),
+                line("top-b", "mid", "leaf", 1, 0),
+                line("top-b", "top-b", "mid", 1, 0),
+            ]
+        );
+        // The totals are what they were.
+        let rows = store.report(15, 10 + HOLD).rows;
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows.iter().map(|r| r.ok + r.failed).sum::<u64>(), 6);
+    }
+
+    #[test]
+    fn retries_and_backups_stay_with_their_chain() {
+        let mut store = on();
+        for record in [
+            failed(level("bad", "flaky", "m-bad", None)),
+            failed(level("mid", "mid", "flaky", Some("bad"))),
+            level("good", "spare", "m-good", None),
+            level("mid", "mid", "spare", Some("good")),
+            level("top", "top-a", "mid", Some("mid")),
+        ] {
+            put(&mut store, &record, 10);
+        }
+        let got = chains(&store, 10 + HOLD);
+        assert!(got.iter().all(|l| l.0 == "top-a" && l.6), "{got:?}");
+        assert_eq!(got.len(), 5);
+        assert_eq!(got.iter().map(|l| l.4).sum::<u64>(), 2);
+    }
+
+    #[test]
+    fn a_direct_call_is_one_only_once_no_caller_can_come() {
+        let mut store = on();
+        put(&mut store, &level("leaf", "leaf", "real", None), 10);
+        put(&mut store, &level("mid", "mid", "leaf", Some("leaf")), 10);
+        let waiting = chains(&store, 10 + HOLD - 1);
+        assert!(waiting.iter().all(|l| l.0 == "mid" && !l.5), "{waiting:?}");
+        assert!(chains(&store, 10 + HOLD).iter().all(|l| l.5 && l.6));
+        // A caller that reads slowly is still matched, until the ids are forgotten.
+        put(
+            &mut store,
+            &level("top", "top-a", "mid", Some("mid")),
+            10 + HOLD + 5,
+        );
+        assert!(
+            chains(&store, 10 + 2 * HOLD + 5)
+                .iter()
+                .all(|l| l.0 == "top-a")
+        );
+        store.chains.sweep(10 + HOLD + 5 + FORGET);
+        assert_eq!(store.chains.held(), (0, 0));
+        assert!(chains(&store, 300).iter().all(|l| l.0 == "top-a" && l.5));
+    }
+
+    #[test]
+    fn a_level_still_failing_waits_longer_for_the_next_attempt() {
+        let mut store = on();
+        put(&mut store, &failed(level("mid", "mid", "flaky", None)), 10);
+        assert!(!chains(&store, 10 + HOLD_FAILED - 1)[0].5);
+        // Even then nothing shows that no other attempt is running, so no caller
+        // can be ruled out: a backup that answers much later still has one.
+        let after = &chains(&store, 10 + HOLD_FAILED)[0];
+        assert!(after.5 && !after.6);
+    }
+
+    #[test]
+    fn a_call_given_up_waits_for_no_other_attempt() {
+        let mut store = on();
+        let mut record = failed(level("mid", "mid", "m-hang", None));
+        record["Failure"]["StatusCode"] = 499.into();
+        put(&mut store, &record, 10);
+        assert!(chains(&store, 10 + HOLD)[0].5);
+    }
+
+    #[test]
+    fn a_call_that_heard_nothing_back_leaves_its_requests_unsure() {
+        let mut store = on();
+        // The client gave up: neither level got a reply, so nothing joins them.
+        let mut top = level("top", "top-a", "mid", None);
+        top["Latency"] = 5_000_000_000u64.into();
+        top["ResponseHeaders"] = Value::Null;
+        let mut mid = level("mid", "mid", "m-hang", None);
+        mid["Latency"] = 5_000_000_000u64.into();
+        mid["ResponseHeaders"] = Value::Null;
+        put(&mut store, &top, 100);
+        put(&mut store, &mid, 100);
+        // Another router's direct call, begun later, is not touched by it.
+        put(&mut store, &level("late", "mid", "leaf", None), 200);
+        let got = chains(&store, 200 + HOLD_FAILED);
+        let sure: Vec<_> = got
+            .iter()
+            .map(|l| (l.0.as_str(), l.2.as_str(), l.6))
+            .collect();
+        assert_eq!(
+            sure,
+            [
+                ("mid", "m-hang", false),
+                ("mid", "leaf", true),
+                ("top-a", "mid", true)
+            ]
+        );
+    }
+
+    #[test]
+    fn one_connection_asking_for_two_names_is_two_requests() {
+        let mut store = on();
+        put(&mut store, &level("ws", "router-a", "m", None), 1);
+        put(&mut store, &level("ws", "router-b", "m", None), 2);
+        let starts: Vec<_> = chains(&store, 40).into_iter().map(|l| l.0).collect();
+        assert_eq!(starts, ["router-a", "router-b"]);
+    }
+
+    #[test]
+    fn a_long_lived_connection_is_not_forgotten_between_the_records_of_a_turn() {
+        let mut store = on();
+        put(&mut store, &level("ws", "top-a", "mid", Some("c1")), 0);
+        put(&mut store, &level("c1", "mid", "real", None), 0);
+        // The caller's record first, and the clock moves on before the other one.
+        put(
+            &mut store,
+            &level("ws", "top-a", "mid", Some("c2")),
+            FORGET - 1,
+        );
+        put(&mut store, &level("c2", "mid", "real", None), FORGET);
+        let got = chains(&store, FORGET + HOLD);
+        assert!(got.iter().all(|l| l.0 == "top-a"), "{got:?}");
+    }
+
+    #[test]
+    fn a_busy_long_lived_connection_loses_no_call() {
+        let mut store = on();
+        // A turn every second for ten minutes, to a different member each time.
+        for now in 0..600 {
+            let child = format!("c{now}");
+            let member = format!("m{}", now % (MAX_PARTS as u64));
+            put(&mut store, &level(&child, "mid", &member, None), now);
+            put(&mut store, &level("ws", "top-a", "mid", Some(&child)), now);
+        }
+        let got = chains(&store, 600);
+        assert!(got.iter().all(|l| l.0 == "top-a"), "{got:?}");
+        let counted: u64 = store
+            .report(15, 600)
+            .chains
+            .iter()
+            .map(|c| c.count.ok)
+            .sum();
+        assert_eq!(counted, 1200);
+    }
+
+    #[test]
+    fn a_warm_up_that_made_a_request_leaves_it_unsure() {
+        let mut store = on();
+        put(&mut store, &level("mid", "mid", "real", None), 10);
+        let mut warm_up = level("top", "top-a", "mid", Some("mid"));
+        warm_up["Generate"] = false.into();
+        put(&mut store, &warm_up, 10);
+        let got = chains(&store, 10 + HOLD);
+        assert!(got.len() == 1 && !got[0].6, "{got:?}");
+    }
+
+    #[test]
+    fn the_order_of_records_and_a_loop_do_not_matter() {
+        let mut store = on();
+        put(&mut store, &level("top", "top-a", "mid", Some("mid")), 1);
+        put(&mut store, &level("mid", "mid", "leaf", Some("leaf")), 1);
+        put(&mut store, &level("leaf", "leaf", "real", Some("top")), 1);
+        let got = chains(&store, 40);
+        assert!(got.iter().all(|l| l.0 == "top-a"), "{got:?}");
+        assert_eq!(got.len(), 3);
+    }
+
+    #[test]
+    fn without_a_link_from_the_host_the_totals_say_so() {
+        let mut store = on();
+        put(&mut store, &level("top", "top-a", "mid", None), 1);
+        put(
+            &mut store,
+            &level("leaf", "leaf", "real", Some("elsewhere")),
+            1,
+        );
+        // Refused before anything could serve it: no id, and no request either.
+        put(&mut store, &failed(level("no", "other", "gone", None)), 1);
+        let rows = store.report(15, 2).rows;
+        let unlinked: Vec<_> = rows
+            .iter()
+            .map(|r| (r.alias.as_str(), r.unlinked))
+            .collect();
+        assert_eq!(unlinked, [("leaf", 0), ("other", 0), ("top-a", 1)]);
+    }
+
+    #[test]
+    fn keeps_no_ids_and_nothing_after_the_hold() {
+        let mut store = on();
+        put(&mut store, &level("SECRET-child", "mid", "m", None), 1);
+        put(
+            &mut store,
+            &level("SECRET-top", "top-a", "mid", Some("SECRET-child")),
+            1,
+        );
+        for now in [2, 1000] {
+            store.chains.sweep(now);
+            let kept = format!("{store:?}{}", json!(store.report(60, now)));
+            assert!(!kept.contains("SECRET"), "{kept}");
+        }
+        assert_eq!(store.chains.held(), (0, 0));
+    }
+
+    #[test]
+    fn what_is_held_for_matching_is_bounded_and_evicted_callers_are_not_guessed() {
+        let mut store = on();
+        for i in 0..MAX_OPEN * 3 {
+            let (top, mid) = (format!("t{i}"), format!("m{i}"));
+            put(&mut store, &level(&mid, "mid", "real", None), 5);
+            put(&mut store, &level(&top, "top-a", "mid", Some(&mid)), 5);
+            let (open, links) = store.chains.held();
+            assert!(open <= MAX_OPEN && links <= MAX_LINKS, "{open} {links}");
+        }
+        let total = |lines: &[Line]| lines.iter().map(|l| l.3).sum::<u64>();
+        assert_eq!(total(&chains(&store, 5 + HOLD)), MAX_OPEN as u64 * 6);
+        // Callers that have not arrived: what they made may be theirs.
+        for i in 0..MAX_OPEN + 1 {
+            put(
+                &mut store,
+                &level(&format!("w{i}"), "waiting", "real", None),
+                50,
+            );
+        }
+        let got = chains(&store, 50 + HOLD);
+        let waiting = got.iter().filter(|l| l.0 == "waiting");
+        let unsure: u64 = waiting.filter(|l| !l.6).map(|l| l.3).sum();
+        assert!(unsure >= MAX_OPEN as u64 / 4, "{got:?}");
+    }
+
+    #[test]
+    fn long_chains_keep_few_links_and_stay_together() {
+        let mut store = on();
+        // A loop between routers: thousands of levels, the deepest ending first.
+        let count: u64 = 5_000;
+        for i in (0..count).rev() {
+            let child = (i + 1 < count).then(|| format!("l{}", i + 1));
+            let record = level(&format!("l{i}"), "loop", "loop", child.as_deref());
+            put(&mut store, &record, 1);
+            assert!(store.chains.held().1 <= MAX_MADE);
+        }
+        // A websocket: every turn has the same trace id and makes its own request.
+        for i in 0..MAX_MADE * 3 {
+            let child = format!("turn-{i}");
+            put(&mut store, &level(&child, "mid", "real", None), 2);
+            put(&mut store, &level("ws", "top-a", "mid", Some(&child)), 2);
+        }
+        assert!(store.chains.held().1 <= MAX_MADE * 2);
+        let got = chains(&store, 2 + HOLD);
+        let turns = MAX_MADE as u64 * 3;
+        assert_eq!(
+            got,
+            [
+                line("loop", "loop", "loop", count, 0),
+                line("top-a", "mid", "real", turns, 0),
+                line("top-a", "top-a", "mid", turns, 0),
+            ]
+        );
+    }
+
+    #[test]
+    fn clearing_forgets_the_chains_and_doubts_what_was_running() {
+        let mut store = on();
+        put(&mut store, &level("a", "mid", "m", None), 1);
+        store.clear(100);
+        assert!(chains(&store, 101).is_empty());
+        // Began before the counts were cleared: its caller's record may be gone.
+        let mut old = level("b", "mid", "m", None);
+        old["Latency"] = 50_000_000_000u64.into();
+        put(&mut store, &old, 120);
+        assert!(!chains(&store, 200)[0].6);
     }
 }

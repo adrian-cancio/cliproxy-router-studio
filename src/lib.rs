@@ -3,6 +3,7 @@
 //! request; with it, only the host's usage record after each one.
 
 pub mod api;
+mod chains;
 pub mod config;
 pub mod diff;
 pub mod edit;

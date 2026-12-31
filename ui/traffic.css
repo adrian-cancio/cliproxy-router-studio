@@ -4,6 +4,7 @@
 #traffic .spacer { flex: 1; }
 #traffic p { flex-basis: 100%; margin: 0; }
 #traffic p.traffic-key { flex-basis: auto; }
+.lane.direct { border-style: dashed; }
 .traffic-about:not([open]) { margin-left: auto; }
 #traffic .failing, .traffic-note.failing { color: var(--bad); font-weight: 600; }
 body:not(.graph-mode) #traffic { margin-bottom: 10px; }

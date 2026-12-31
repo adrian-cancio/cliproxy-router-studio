@@ -164,12 +164,14 @@ plugins:
 
 The graph then shows, on each connection, its share of the router's calls, the number of calls, the average time and the failures over the last 5, 15 or 60 minutes. Lines with more calls are thicker, lines without calls are hairlines, and failures are written out, not only coloured. The list view and the details panel show the same numbers.
 
+In **By router** each lane counts only the calls that started at its router, although nested routers are shared; **Combined**, the list and the details add everyone. Calls sent straight to a nested router get a lane of their own, and calls that cannot be traced to where they started are counted as such above the graph, not copied onto the lanes.
+
 ![Live traffic on the graph](docs/images/traffic.png)
 
-- **Kept:** provider, requested name and served model, counts, total duration and the last failure's HTTP status.
-- **Not kept:** prompts, answers, API keys, account names, emails, session or request ids, error text. The proxy's record does contain keys, account file names and error text; the plugin reads none of those fields.
+- **Kept:** provider, requested name and served model, counts, total duration, the last failure's HTTP status and the name each request started with.
+- **Not kept:** prompts, answers, API keys, account names, emails, session ids, error text. The proxy's record does contain keys, account file names and error text; the plugin reads none of those fields. It does read the trace ids that join the levels of one request; they are held only as hashes, in memory, for a few minutes, and never shown.
 - **Where:** in the plugin's memory only, one counter per connection and minute, for at most an hour. No disk, no network. **Clear counts** empties it, and so do turning it off and restarting the proxy.
-- **Numbers, not tracing:** each router level is a separate request, so a single request cannot be followed through nested routers. See [the limits](docs/LIMITATIONS.md#live-traffic).
+- **Numbers, not tracing:** there is no view of a single request, and not every call can be traced to where it started. See [the limits](docs/LIMITATIONS.md#live-traffic).
 
 ## Using it
 
@@ -227,7 +229,7 @@ cargo test
 node e2e/run.mjs               # browser checks, combined.mjs included (Node 22+, Chrome; several minutes)
 node e2e/fixtures.mjs          # comments survive saving through the proxy
 node e2e/stress.mjs            # random edits, each compared with its preview
-node e2e/traffic.mjs           # live traffic: counts, drawing, privacy and delay
+node e2e/traffic.mjs           # live traffic: counts, drawing, privacy and delay, chains.mjs included
 ```
 
 To try it with fake providers, logins and keys, nothing leaving your machine:
@@ -244,6 +246,7 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 | --- | --- |
 | `src/plugin.rs` | C ABI, the plugin's one page and two routes |
 | `src/traffic.rs` | Live traffic counters, in memory |
+| `src/chains.rs` | Which router each call of a nested request started at |
 | `src/yaml.rs`, `src/config.rs`, `src/edit.rs` | Comment-preserving line edits |
 | `src/model.rs`, `src/diff.rs` | Router tree and warnings; diff with secrets hidden |
 | `src/fallback.rs` | Backup levels as provider group priorities |

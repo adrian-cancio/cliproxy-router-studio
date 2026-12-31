@@ -131,7 +131,9 @@ export async function start(custom, { plugin = true } = {}) {
   if (fs.existsSync(DIR) && fs.readdirSync(DIR).length && !fs.existsSync(marker)) {
     throw new Error(`${DIR} is not empty and was not created by the demo; choose another RS_DEMO_DIR`);
   }
-  fs.rmSync(DIR, { recursive: true, force: true });
+  // The processes of a browser that was just closed can still be writing their
+  // profile in here.
+  fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   fs.mkdirSync(DIR, { recursive: true });
   fs.writeFileSync(marker, '');
   for (const d of ['auth', 'plugins', 'home', 'tmp']) fs.mkdirSync(path.join(DIR, d), { recursive: true });

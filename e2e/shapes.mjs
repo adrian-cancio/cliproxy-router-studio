@@ -53,6 +53,30 @@ export function twoTops(full) {
     + provider('fake-grok', ['grok-4.7']));
 }
 
+/** Two top routers that share a nested one. It tries a failing router first and a backup
+    second; a third top router leads to a model that never answers. */
+export function sharedMid(full, port) {
+  const hub = [
+    member('claude-mid', 'core-router'),
+    member('claude-mid', 'core-router-fb'),
+    member('hang-leaf', 'core-router-hang'),
+    member('flaky-leaf', 'claude-mid'),
+    member('flaky-model', 'flaky-leaf'),
+    member('good-model', 'claude-leaf'),
+    member('hang-model', 'hang-leaf'),
+  ].join('');
+  const backup = `    - name: hub-backup
+      priority: -1
+      base-url: http://127.0.0.1:${PORT}/v1
+      keys:
+        - api-key: ${CLIENT_KEY}
+      models:
+${member('claude-leaf', 'claude-mid')}`;
+  const upstream = provider('fake-anthropic', ['flaky-model', 'good-model', 'hang-model']).replace(`:${UPSTREAM}/`, `:${port}/`);
+  // Without cooling the failing level is tried on every call, so the counts are exact.
+  return shape(full, hub, backup + upstream).replace('plugins:\n', 'routing:\n  cooldown:\n    disable-cooling: true\n\nplugins:\n');
+}
+
 export const LONG_NAME = 'antigravity-gemini-3-pro-preview-thinking-high-experimental-with-an-extremely-long-name';
 
 /** Dozens of routers that share a handful of nested ones and models. */

@@ -124,7 +124,7 @@ In the graph it is on the provider cards and in the side panel; the list view sh
 
 Off by default. With `traffic: true` in `plugins.configs.router-studio` the plugin also declares the `usage_plugin` capability, and the proxy calls it after each upstream attempt. Without it the capability is not declared and no record is sent. It declares nothing that sits in a request's path on either setting.
 
-**What a record carries** (observed on cliproxy-rs 0.4.8 and CLIProxyAPI 8.1.41, fake upstreams): provider, executor, base URL, requested name (`Alias`), model sent upstream (`Model`), model named in the reply, login id and type, the client API key, the upstream key or account (`Source`), session, request and trace ids, start time, latency, time to first byte, token counts, failure status and body, and response headers. Prompts and answers are not in it. Of all this the plugin reads the provider, the login type, the two model names, success or failure, the status and the latency.
+**What a record carries** (observed on cliproxy-rs 0.4.8 and CLIProxyAPI 8.1.41, fake upstreams): provider, executor, base URL, requested name (`Alias`), model sent upstream (`Model`), model named in the reply, login id and type, the client API key, the upstream key or account (`Source`), session, request and trace ids, start time, latency, time to first byte, token counts, failure status and body, and response headers. Prompts and answers are not in it. Of all this the plugin reads the provider, the login type, the two model names, success or failure, the status, the latency, the trace id, and from the reply headers the `X-CPA-TRACE-ID` one (and whether there was any header at all).
 
 **What can be attributed**
 
@@ -136,9 +136,23 @@ Off by default. With `traffic: true` in `plugins.configs.router-studio` the plug
 
 Names are compared without case or a thinking suffix such as `(high)`, because records carry the name as the client typed it.
 
+**Which router a call started at**
+
+Each level of nested routers is a new request from the proxy to itself, with its own record, request id and trace id; no parent id is given, and session ids are derived from the conversation, so they do not link levels. What does: the reply to each level carries `X-CPA-TRACE-ID`, which ends in the trace id of the request that level made, and the record holds those reply headers (observed on cliproxy-rs 0.4.8 and CLIProxyAPI 8.1.41 with plain, streamed, failed and websocket requests; the Go sources have the header since 7.2.84, but no older host was run). Records are joined on that, never on time or token counts, so identical calls at the same moment stay apart. Levels report deepest first; retries and backups made inside one request share its trace id and stay with it.
+
+In **By router** a lane counts only the chains that started at its router. **Combined**, the list view and the details panel add all callers.
+
+- A request a client sends straight to a nested router gets a dashed lane that starts at that router, 30 s after it was answered: until then its caller's record could still come. A caller that is later than that still moves it, for up to two minutes. One whose record comes later still (a client that takes more than two minutes to read the rest of an answer) is counted on its own, and the request it made stays in the nested router's lane.
+- **Counted in no lane**, with the number shown above the graph:
+  - calls to a nested router where every attempt failed and no caller was named: a backup may still be running, so it cannot be told whether a router made them;
+  - levels under a call that got no reply (given up or cut off before an answer), since nothing names the request it made, and other calls for the same name that began meanwhile;
+  - calls for which the matching limits were exceeded: 4,096 requests waiting, 1,024 calls without reply remembered, 32 connections or minutes within one waiting request, 64 links within one chain (a loop between routers, or a very long websocket), 4,096 rows of settled counts;
+  - calls already running when counting started or was cleared, for names that routers call.
+- Calls that started at a name that is no router are listed as such.
+- Where a level's reply names no request (a proxy or executor that does not send the header), the levels below it are in no lane.
+
 **What cannot**
 
-- **One request through nested routers.** Each level is a new request from the proxy to itself with its own request and trace ids, on both hosts. The session id is derived from the conversation, not from the request, so it does not link them either. Each level is counted on its own connection; a nested router's numbers include calls made to it directly, and calls that reach it through any parent are not split by parent.
 - **Which account** of a login or provider answered: accounts are added together on purpose, since naming them means keeping account names.
 - **Two groups with the same name** give records with the same provider key. Their connections show no numbers and the calls are listed as on no line.
 - **A call is counted when it ends.** A long streamed answer shows up only once it is over.
@@ -157,7 +171,7 @@ Names are compared without case or a thinking suffix such as `(high)`, because r
 
 The extra CPU is the proxy's cost of calling any usage plugin; counting itself takes about 15 µs per record. A single request at a time was no slower (median 5.6–6.2 ms off, 5.7–6.5 ms on), but under full load cliproxy-rs served roughly 10–25% less in most runs. Memory stayed at 38–40 MB over 16,350 records, and 300,000 distinct names fed straight to the library left 1,024 rows and 2.4 MB of growth. On CLIProxyAPI 8.1.41 the same test used 5.6–5.8 ms of proxy CPU per request off and 6.2–6.3 ms on, and throughput stayed within the variation between runs.
 
-Counters are per minute, so "last 5 minutes" is the current minute and the four before it. At most 1024 distinct connections are kept; beyond that new ones are left out and the page says how many calls. Counts are lost when the proxy restarts, and are never written to disk. Switching the whole plugin off stops records reaching it, but a proxy that keeps the library loaded may keep the counts already held until it restarts.
+Counters are per minute, so "last 5 minutes" is the current minute and the four before it. At most 1024 distinct connections are kept; beyond that new ones are left out and the page says how many calls. Counts are lost when the proxy restarts, and are never written to disk. To join levels, trace ids are kept in memory as keyed hashes: for two minutes after a request is answered, ten after its last failed attempt, and then dropped by the next record or page refresh. Switching the whole plugin off stops records reaching it, but a proxy that keeps the library loaded may keep the counts already held until it restarts.
 
 ## Keys
 

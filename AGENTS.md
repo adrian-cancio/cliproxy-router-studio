@@ -4,7 +4,9 @@ Management CLIProxy plugin: a visual router editor with backup order, live accou
 
 - Declare only `management_api`, plus `usage_plugin` while `traffic: true`. Nothing in a request's path: the plugin must never change a model request or make its answer wait.
 - The only model request is the Test button's: sent by the page, on a click, never in the background.
-- Traffic keeps counters only, in memory, bounded. Read no key, account, id or error-text field from a usage record.
+- Traffic keeps counters only, in memory, bounded. Read no key, account or error-text field from a usage record.
+  The only ids read are the trace ids that join the levels of one request; keep them hashed and for minutes.
+  A lane shows only what is known to have started there: never guess, count it as unattributed.
 - Config changes go through the native Management API; never write the file directly.
 - Edits replace only their own lines. Every new operation needs a comment-preservation test.
 - Never show, log or persist keys; new diff output must stay covered by `secrets_never_show`.
