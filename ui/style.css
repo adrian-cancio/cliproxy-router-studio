@@ -420,3 +420,8 @@ details.advanced > .row { margin-top: 6px; }
 .plan h3, .behaviour h3 { margin: 12px 0 4px; }
 dialog > label > .row > select { flex: 1; min-width: 0; color: var(--fg); font-size: 14.5px; }
 #no-backup { align-self: flex-start; }
+/* The outcome of a test: a mark and words, so it does not rest on colour. */
+#probe-result { display: flex; flex-direction: column; gap: 3px; margin: 10px 0 0; }
+#probe-result[data-state="idle"] { display: none; }
+#probe-result[data-state="ok"] strong { color: var(--ok); }
+#probe-result[data-state="fail"] strong { color: var(--bad); }

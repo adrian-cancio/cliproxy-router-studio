@@ -493,6 +493,8 @@ function routerNode(router, path, byName, nested = false) {
     router.in_cycle && badge('cycle', t('cycleBadge')),
     levelsOf(router).length > 1 && badge('backup', T[lang].backups(levelsOf(router).length - 1))));
   details.append(h('div', { class: 'row' },
+    // Inside another router, the member row just above already tests this name.
+    !nested && probeButton(router.name, null, { class: 'small' }),
     h('button', { class: 'small act-nested', onclick: () => newNested(router.name) }, t('nestedShort')),
     h('button', { class: 'small act-existing', onclick: () => addExisting(router.name) }, t('existingShort')),
     // An empty router has nothing to switch.
@@ -512,6 +514,7 @@ function routerNode(router, path, byName, nested = false) {
         loops && badge('cycle', t('cycleBadge')),
         h('span', { class: 'muted break' }, [listLabel(m.list), ...m.sources.filter(s => m.status !== 'upstream' && s !== `login:${m.list.channel}`)].join(' · '), m.priority ? ` · ${t('priority')} ${m.priority}` : ''),
         h('span', { class: 'spacer' }),
+        probeButton(router.name, m, { class: 'small' }),
         h('button', { class: 'small act-member-toggle', onclick: () => stage({ op: 'set_member', ...base, enabled: !m.enabled }) }, m.enabled ? t('disable') : t('enable')),
         h('button', { class: 'small act-member-replace', onclick: () => replaceMember(router.name, m) }, t('replaceMore')),
         undefinedName(m) && h('button', { class: 'small act-define', onclick: () => pickMember(m.name) }, t('defineIt')),

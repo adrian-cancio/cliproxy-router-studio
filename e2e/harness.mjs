@@ -99,28 +99,32 @@ function upstream() {
   const failing = new Set();
   // Status to answer for a model, when a plain failure is not enough.
   const answers = new Map();
+  const hanging = new Set();
   const seen = [];
+  const bodies = [];
+  const said = { failure: 'fake failure' };
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       let model = '';
-      try { model = JSON.parse(body).model; } catch { /* not a chat request */ }
+      try { const parsed = JSON.parse(body); model = parsed.model; bodies.push(parsed); } catch { /* not a chat request */ }
       seen.push(model);
+      if (hanging.has(model)) return; // never answers; stop() closes the connection
       const status = answers.get(model) ?? (failing.has(model) ? 500 : 200);
       res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(status !== 200 ? { error: { message: 'fake failure' } } : {
+      res.end(JSON.stringify(status !== 200 ? { error: { message: said.failure } } : {
         id: 'demo', object: 'chat.completion', created: 0, model,
         choices: [{ index: 0, message: { role: 'assistant', content: model }, finish_reason: 'stop' }],
         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
       }));
     });
   });
-  return { server, failing, answers, seen };
+  return { server, failing, answers, hanging, seen, bodies, said };
 }
 
 export async function start(custom, { plugin = true } = {}) {
-  const so = path.join(ROOT, 'target/release/librouter_studio.so');
+  const so = path.join(path.resolve(ROOT, process.env.CARGO_TARGET_DIR || 'target'), 'release/librouter_studio.so');
   if (!fs.existsSync(so)) throw new Error('run `cargo build --release` first');
   // Only ever wipe a folder this harness created.
   const marker = path.join(DIR, '.router-studio-demo');

@@ -92,9 +92,22 @@ Failures of one router's member did not take a shared routing group out for the 
 - On a phone, models and routers fit side by side; who serves each model is written under its name, and that column is off to the right.
 - A new channel for a login alias cannot be chosen until the proxy reports a login or an alias for it.
 
+## Testing
+
+The **Test** button is the page calling `POST /v1/chat/completions` on the proxy that served it: one non-stream message, `max_tokens: 16`, no retries, given up after 30 seconds. Nothing runs in the background. It has been tried only against fake upstreams, on cliproxy-rs 0.4.8 and CLIProxyAPI (Go) 8.1.41.
+
+- **It calls a name, not a connection.** A router's name is answered by whichever member or backup the proxy picks, so one success says nothing about the others. A member's name is answered by whichever credential or provider serves it, which may not be the one in that row.
+- **Some members cannot be called.** A provider's own model name is often not offered to clients; the page sends nothing then. A login alias without `fork` hides the original name, and the proxy answers that it does not know it.
+- **It is a real request,** like any client's: it uses quota, and a failure may cool a member down.
+- **The output cap is a request.** A provider may ignore it: cliproxy-rs removes it for Sign in with ChatGPT (`cpa-exec/src/codex_request.rs`, `siwc_body`). A provider that refuses `max_tokens` will fail the test while other requests work.
+- **It tests the saved config.** Names that are only staged are not sent, and nothing is sent if the config changed since the page read it.
+- **A loop is refused only if the page can see it.** It sends nothing for a router that leads back to itself, but it does not know about a loop through an address it does not recognise as this proxy.
+- **A failure is not explained.** The page shows the HTTP status, a fixed category for it and the time, never the text the proxy or provider sent, which can carry account details. Read the proxy's log for that.
+- **The client key is read from the saved YAML by the page.** It reads `access.api-keys` written as an ordinary list. With anchors, aliases, block or multi-line values, or an inline `access:`, it says it cannot read it and sends nothing.
+
 ## Keys
 
-The preview route receives the config, keys included, from your own browser through your own proxy. It keeps and logs nothing, and both hosts leave management requests out of request logging (`cpa-server/src/request_logging.rs`; Go `internal/api/middleware/request_logging.go`).
+The preview route receives the config, keys included, from your own browser through your own proxy. It keeps and logs nothing, and both hosts leave management requests out of request logging (`cpa-server/src/request_logging.rs`; Go `internal/api/middleware/request_logging.go`). For the Test button the page takes the first client key from the saved config it already holds, sends it only to its own origin, refuses redirects, and stores it nowhere.
 
 ## Saving
 
