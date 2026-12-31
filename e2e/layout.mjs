@@ -351,7 +351,9 @@ export async function layoutChecks({ page, check, shots }) {
     await page.tap('#arrange-grouped');
 
     // Highlighting works on top: the lit path stays apart, its inactive part still fainter.
-    const shades = () => page.run(`(() => {
+    const shades = () => page.run(`(async () => {
+      // Under load a fade can still be running after the pause; read where it ends.
+      await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})));
       const of = q => [...new Set([...document.querySelectorAll(q)].map(e => Number(getComputedStyle(e).opacity)))];
       const node = '.world .node', edge = '.world path.edge[data-edge]';
       return { live: of(node + '.lit:not(.idle)'), idle: of(node + '.lit.idle'), rest: of(node + ':not(.lit)'),
