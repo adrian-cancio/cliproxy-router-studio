@@ -393,7 +393,7 @@ export async function combinedChecks({ page, check, shots }) {
     await page.tap('#dialog #levels > li[data-level="1"] .act-up');
     await planned();
     const warned = await text('#dialog .behaviour');
-    check('all on: the order dialog says saving makes the proxy forget what failed', () => assert.match(warned, /first makes the proxy forget it/));
+    check('all on: the order dialog says saving makes the proxy forget what failed', () => assert.match(warned, /Apply saves twice so that the proxy forgets the failure/));
     await page.tap('#confirm');
     await page.until('document.getElementById("review")', 'staged');
     await page.idle();

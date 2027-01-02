@@ -1,4 +1,6 @@
 'use strict';
+/** Group and router names, quoted so that they do not read as words of the sentence. */
+const quotedNames = (locale, names) => new Intl.ListFormat(locale).format(names.map(n => (locale === 'es' ? `«${n}»` : `“${n}”`)));
 const T = {
   en: {
     lang: 'Español', theme: 'Light / dark', reload: 'Reload', logout: 'Forget key',
@@ -24,10 +26,11 @@ const T = {
     conflict: 'The config changed since it was loaded. Nothing was saved. It has been reloaded; make your changes again.',
     saved: 'Saved. The proxy reloaded the config.',
     savedDiffers: 'Saved, but the proxy stored the file differently than previewed. Check it, or undo.',
-    coolingForget: g => `In a routing group the proxy can remember a failure under the router’s name instead of the model. So this is saved twice: first with disable-cooling: true in ${g.length > 1 ? 'the groups' : 'the group'} ${g.join(', ')}, which makes it forget the failures it remembers there, then as shown.`,
-    coolingOthers: r => `The same groups hold other routers, whose failures are forgotten too: ${r}. A member that still fails is left out again after one try.`,
-    coolingCannot: g => `${g}: the proxy cannot be made to forget: the group is written inline, has no name, or shares its name with a provider. A model put where one failed can stay left out until the pause ends: about a minute, or much longer after a refused account.`,
-    coolingLeft: g => `Saved, but the second save failed: disable-cooling: true is still in ${g}, so failing members are not paused there. Remove that line, or undo.`,
+    coolingForget: (g, button) => `The proxy skips things that failed recently. So that your change takes effect now, ${button} saves twice: the first save briefly turns off the failure pause in the ${g.length > 1 ? 'groups' : 'group'} ${quotedNames('en', g)} (disable-cooling: true), so the proxy forgets recent failures there. The second save turns the pause back on.`,
+    coolingOthers: (r, g) => `${r.length > 1 ? 'Other routers' : 'Another router'} in ${g.length > 1 ? 'those groups' : 'that group'} ${r.length > 1 ? 'lose their' : 'loses its'} pauses there too: ${quotedNames('en', r)}.`,
+    coolingRetry: 'If a member is still broken, the proxy tries it once and then skips it again.',
+    coolingCannot: g => `The proxy may keep skipping a model you put where another one failed: for about a minute, or much longer after a refused account. Router Studio cannot prevent this in the ${g.length > 1 ? 'groups' : 'group'} ${quotedNames('en', g)}. ${g.length > 1 ? 'Each of those groups' : 'That group'} has no name, shares its name with a provider, or is written in a way Router Studio cannot edit (on one line, for example).`,
+    coolingLeft: (g, undo) => `Your change was saved, but the second save failed: disable-cooling: true is still in the ${g.length > 1 ? 'groups' : 'group'} ${quotedNames('en', g)}, so failing members are not paused there. Delete that line ${g.length > 1 ? 'from each of those groups' : 'from the group'} in the config file (if it said disable-cooling: false before, put that back)${undo ? `, or press “${undo}” to take the whole change back` : ''}.`,
     undone: 'The previous config is back.', nothing: 'Nothing to change.',
     migrate: 'Your config file uses an older layout. Saving from here rewrites it in the current (v8) layout, as the proxy’s own editor does.',
     badKey: 'The management key was rejected.', failed: 'Request failed', chooseFirst: 'Choose a name and a model first.',
@@ -77,10 +80,11 @@ const T = {
     conflict: 'La configuración ha cambiado desde que se cargó. No se ha guardado nada. Se ha recargado; repite tus cambios.',
     saved: 'Guardado. El proxy ha recargado la configuración.',
     savedDiffers: 'Guardado, pero el proxy escribió el fichero de forma distinta a la vista previa. Revísalo o deshaz.',
-    coolingForget: g => `En un grupo de enrutado el proxy puede recordar un fallo con el nombre del router en vez del modelo. Por eso se guarda dos veces: primero con disable-cooling: true en ${g.length > 1 ? 'los grupos' : 'el grupo'} ${g.join(', ')}, lo que le hace olvidar los fallos que recuerda ahí, y después como se ve.`,
-    coolingOthers: r => `En esos grupos hay otros routers cuyos fallos también se olvidan: ${r}. Un miembro que siga fallando se vuelve a apartar tras un intento.`,
-    coolingCannot: g => `${g}: no se puede hacer que el proxy olvide: el grupo está escrito en una línea, no tiene nombre o lo comparte con un proveedor. Un modelo puesto donde otro falló puede quedar fuera hasta que acabe la pausa: cerca de un minuto, o mucho más tras una cuenta rechazada.`,
-    coolingLeft: g => `Guardado, pero el segundo guardado falló: disable-cooling: true sigue en ${g}, así que ahí no se apartan los miembros que fallan. Quita esa línea o deshaz.`,
+    coolingForget: (g, button) => `El proxy se salta lo que ha fallado hace poco. Para que tu cambio funcione ya, «${button}» guarda dos veces: la primera desactiva un momento la pausa por fallos en ${g.length > 1 ? 'los grupos' : 'el grupo'} ${quotedNames('es', g)} (disable-cooling: true), y así el proxy olvida los fallos recientes que había ahí. La segunda vuelve a activar la pausa.`,
+    coolingOthers: (r, g) => `${r.length > 1 ? 'Otros routers' : 'Otro router'} de ${g.length > 1 ? 'esos grupos' : 'ese grupo'} también ${r.length > 1 ? 'pierden' : 'pierde'} ahí sus pausas: ${quotedNames('es', r)}.`,
+    coolingRetry: 'Si un miembro sigue fallando, el proxy lo prueba una vez y se lo vuelve a saltar.',
+    coolingCannot: g => `El proxy puede seguir saltándose un modelo que pongas donde otro falló: cerca de un minuto, o mucho más tras una cuenta rechazada. Router Studio no puede evitarlo en ${g.length > 1 ? 'los grupos' : 'el grupo'} ${quotedNames('es', g)}. ${g.length > 1 ? 'Cada uno de esos grupos' : 'Ese grupo'} no tiene nombre, comparte el nombre con un proveedor o está escrito de una forma que Router Studio no puede editar (en una sola línea, por ejemplo).`,
+    coolingLeft: (g, undo) => `Tu cambio se ha guardado, pero el segundo guardado falló: disable-cooling: true sigue en ${g.length > 1 ? 'los grupos' : 'el grupo'} ${quotedNames('es', g)}, así que ahí no se pausan los miembros que fallan. Borra esa línea ${g.length > 1 ? 'de cada uno de esos grupos' : 'del grupo'} en el fichero de configuración (si antes decía disable-cooling: false, vuelve a ponerlo)${undo ? `, o pulsa «${undo}» para retirar todo el cambio` : ''}.`,
     undone: 'Se ha recuperado la configuración anterior.', nothing: 'No hay nada que cambiar.',
     migrate: 'Tu fichero usa un formato antiguo. Al guardar desde aquí se reescribe en el formato actual (v8), como hace el editor del propio proxy.',
     badKey: 'La clave de gestión no es válida.', failed: 'La petición ha fallado', chooseFirst: 'Elige antes un nombre y un modelo.',
@@ -348,15 +352,15 @@ const content = s => s.split('\n').map(l => l.trim()).filter(Boolean).join('\n')
 const SETTLE_MS = 1500;
 
 /** What saving does about the failures the proxy remembers. */
-function coolingNote({ cooling: { forget, others, cannot } }) {
+function coolingNote({ cooling: { forget, others, cannot } }, button = t('apply')) {
   return [
-    forget.length > 0 && h('p', { class: 'hint' }, [T[lang].coolingForget(forget),
-      others.length > 0 && T[lang].coolingOthers(others.join(', '))].filter(Boolean).join(' ')),
-    cannot.length > 0 && h('p', { class: 'alert' }, T[lang].coolingCannot(cannot.join(', '))),
+    forget.length > 0 && h('p', { class: 'hint' }, [T[lang].coolingForget(forget, button),
+      others.length > 0 && T[lang].coolingOthers(others, forget), t('coolingRetry')].filter(Boolean).join(' ')),
+    cannot.length > 0 && h('p', { class: 'alert' }, T[lang].coolingCannot(cannot)),
   ].filter(Boolean);
 }
-const coolingSection = next => {
-  const lines = coolingNote(next);
+const coolingSection = (next, button) => {
+  const lines = coolingNote(next, button);
   return lines.length ? h('div', { id: 'cooling-note' }, lines) : '';
 };
 
@@ -392,7 +396,9 @@ async function save(next, done) {
   await load();
   const exact = content(loaded.yaml) === content(next.yaml);
   undo = { yaml: before, etag: savedTag || loaded.etag };
-  say(() => (left ? T[lang].coolingLeft(next.cooling.forget.join(', ')) : t(exact ? done : 'savedDiffers')), left || !exact);
+  // Undo is only offered after an apply, and works only if nothing else was saved since.
+  const undoable = done === 'saved' && loaded.etag === undo.etag;
+  say(() => (left ? T[lang].coolingLeft(next.cooling.forget, undoable && t('undo')) : t(exact ? done : 'savedDiffers')), left || !exact);
   return true;
 }
 
@@ -430,7 +436,7 @@ function undoLast() {
     if (loaded.etag !== undo.etag) { undo = null; say(() => t('conflict'), true); return; }
     ops = [];
     const next = await askPreview({ restore: undo.yaml });
-    if (await dialog(t('diffTitle'), [coolingSection(next), ...diffView(next.diff)], t('restore'))) {
+    if (await dialog(t('diffTitle'), [coolingSection(next, t('restore')), ...diffView(next.diff)], t('restore'))) {
       if (await save(next, 'undone')) undo = null;
     }
   });

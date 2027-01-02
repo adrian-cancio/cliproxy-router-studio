@@ -139,7 +139,7 @@ export async function coolingChecks({ page, check, shots }) {
         assert.equal(untouched, 1, 'a group that did not change still remembers its failure');
       });
       check(`after a ${status}, the dialogs say what is forgotten and nothing stays in the file`, () => {
-        for (const shown of [plan, review.note]) assert.match(shown, /disable-cooling: true.*hub, hub-fallback/s);
+        for (const shown of [plan, review.note]) assert.match(shown, /Apply saves twice.*the groups “hub”, “hub-fallback”, and “tops” \(disable-cooling: true\)/s);
         assert.ok(!review.all.includes(CLIENT_KEY), 'client key shown');
         assert.ok(read().includes('# daily'));
         assert.doesNotMatch(read(), /disable-cooling/);
@@ -154,7 +154,7 @@ export async function coolingChecks({ page, check, shots }) {
       await sleep(1000);
       const undone = set(await proxy.chat('resilient', 4));
       check(`after a ${status}, undo restores the file and requests are still answered`, () => {
-        assert.match(note, /hub, hub-fallback/);
+        assert.match(note, /Restore saves twice.*“hub”, “hub-fallback”, and “tops”/);
         assert.deepEqual(undone, ['gemini-demo']);
         assert.deepEqual(trimmed(read()), trimmed(original));
       });
@@ -205,7 +205,7 @@ export async function coolingChecks({ page, check, shots }) {
     await apply();
     const first = set(await proxy.chat('resilient', 4));
     check('a removed first choice leaves the backup, and what takes its place answers', () => {
-      assert.match(removed.note, /group tops,/, 'only the router above may have to forget');
+      assert.match(removed.note, /the group “tops” \(/, 'only the router above may have to forget');
       assert.deepEqual(alone, ['gemini-demo']);
       assert.deepEqual(beside, ['gemini-demo', 'reserve-demo']);
       assert.deepEqual(first, ['reserve-demo']);
@@ -227,12 +227,27 @@ export async function coolingChecks({ page, check, shots }) {
     await fresh();
     await breaks(403);
     await raise();
-    await page.run(`(() => { const real = window.fetch; let puts = 0; window.fetch = (url, options) => (options?.method === 'PUT' && ++puts === 2 ? Promise.reject(new TypeError('offline')) : real(url, options)); })()`);
+    const loseSecondSave = () => page.run(`(() => { const real = window.fetch; let puts = 0; window.fetch = (url, options) => (options?.method === 'PUT' && ++puts === 2 ? Promise.reject(new TypeError('offline')) : real(url, options)); })()`);
+    await loseSecondSave();
     await apply();
     const warned = await text('#message');
     check('a clean-up that fails is reported with the groups to tidy', () => {
-      assert.match(warned, /Saved.*disable-cooling: true.*hub, hub-fallback/s);
+      assert.match(warned, /second save failed: disable-cooling: true is still in the groups “hub”, “hub-fallback”, and “tops”.*press “Undo last apply”/);
       assert.match(read(), /disable-cooling: true/);
+    });
+
+    // The same while restoring: no Undo is left, so the message must not offer it.
+    await page.tap('#undo');
+    await dialogOpen();
+    await loseSecondSave();
+    await page.tap('#confirm');
+    await page.until('/second save failed/.test(document.getElementById("message")?.textContent) && !document.body.hasAttribute("aria-busy")', 'failed restore');
+    await sleep(1000);
+    const restored = await text('#message');
+    const offered = await page.run('Boolean(document.getElementById("undo"))');
+    check('a failed clean-up after Restore does not point at a button that is gone', () => {
+      assert.equal(offered, false);
+      assert.doesNotMatch(restored, /Undo/);
     });
   } finally {
     await page.go('about:blank').catch(() => {});
