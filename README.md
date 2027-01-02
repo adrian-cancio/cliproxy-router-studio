@@ -136,7 +136,7 @@ api-keys:
 
 Say "use this first; if it cannot answer, that one" without knowing about groups or priorities. Open **Backup order** from a router's `⋯` menu, its side panel or the list: move members between *First choice*, *Backup 1*, *Backup 2*…, add a backup, or put everyone back to taking turns. The dialog says which provider groups it will create or change, and the change is staged and reviewed like any other.
 
-The next level takes over on a rate limit, a server error, a refused account or a disabled one, not on a bad request. With session affinity on, a conversation that moved to a backup stays there while it remains active. Details and what was observed: [docs/LIMITATIONS.md](docs/LIMITATIONS.md#backup-order).
+The next level takes over on a rate limit, a server error, a refused account or a disabled one, not on a bad request. In a routing group the proxy can remember a failure by router name rather than by model, so when a change puts a model where another may have failed, Router Studio saves twice to make it forget; the review says so ([how, and its limits](docs/LIMITATIONS.md#forgetting-a-failure)). With session affinity on, a conversation that moved to a backup stays there while it remains active. Details and what was observed: [docs/LIMITATIONS.md](docs/LIMITATIONS.md#backup-order).
 
 ## Know the limits
 
@@ -226,7 +226,7 @@ cargo build --release          # target/release/librouter_studio.so
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-node e2e/run.mjs               # browser checks, combined.mjs included (Node 22+, Chrome; several minutes)
+node e2e/run.mjs               # browser checks, combined.mjs and cooling.mjs included (Node 22+, Chrome; several minutes)
 node e2e/fixtures.mjs          # comments survive saving through the proxy
 node e2e/stress.mjs            # random edits, each compared with its preview
 node e2e/traffic.mjs           # live traffic: counts, drawing, privacy and delay, chains.mjs included
@@ -250,6 +250,7 @@ The scripts read `CLIPROXY_BIN`, `CHROME_BIN`, `RS_PORT`, `RS_DEMO_DIR` and `RS_
 | `src/yaml.rs`, `src/config.rs`, `src/edit.rs` | Comment-preserving line edits |
 | `src/model.rs`, `src/diff.rs` | Router tree and warnings; diff with secrets hidden |
 | `src/fallback.rs` | Backup levels as provider group priorities |
+| `src/cooling.rs` | Which remembered failures a change must make the proxy drop |
 | `ui/probe.js` | The Test button |
 | `ui/live.js` | What the proxy reports about each account now |
 | `ui/fallback.js` | The backup order editor |

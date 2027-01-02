@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launch } from './browser.mjs';
+import { coolingChecks } from './cooling.mjs';
 import { fallbackChecks } from './fallback.mjs';
 import { firstRunChecks } from './firstrun.mjs';
 import { graphChecks } from './graph.mjs';
@@ -307,6 +308,7 @@ try {
   await firstRunChecks({ page, check, shots });
   await memberChecks({ page, check, shots });
   await fallbackChecks({ page, check, shots });
+  await coolingChecks({ page, check, shots });
   await liveChecks({ page, check, shots });
   await combinedChecks({ page, check, shots });
   check('graph: no script errors, CSP violations or outside requests', () => {

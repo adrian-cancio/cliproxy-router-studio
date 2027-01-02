@@ -194,7 +194,7 @@ fn points_here(url: &str, root: &Node, origin: &Origin) -> bool {
     local && !port.is_empty() && (port == own_port(root) || port == origin.port)
 }
 
-fn provider_groups(root: &Node, origin: &Origin) -> Vec<Group> {
+pub(crate) fn provider_groups(root: &Node, origin: &Origin) -> Vec<Group> {
     config::groups(root)
         .iter()
         .enumerate()

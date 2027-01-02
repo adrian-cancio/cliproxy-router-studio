@@ -5,6 +5,7 @@
 pub mod api;
 mod chains;
 pub mod config;
+pub mod cooling;
 pub mod diff;
 pub mod edit;
 pub mod fallback;

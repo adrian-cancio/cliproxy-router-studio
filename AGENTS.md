@@ -8,6 +8,8 @@ Management CLIProxy plugin: a visual router editor with backup order, live accou
   The only ids read are the trace ids that join the levels of one request; keep them hashed and for minutes.
   A lane shows only what is known to have started there: never guess, count it as unattributed.
 - Config changes go through the native Management API; never write the file directly.
+  A routing group can remember a failure by router name: a change that puts a model in one is saved
+  twice (`src/cooling.rs`), and the second save must leave no trace.
 - Edits replace only their own lines. Every new operation needs a comment-preservation test.
 - Never show, log or persist keys; new diff output must stay covered by `secrets_never_show`.
 - Show in the UI only what native routing does; document gaps in `docs/LIMITATIONS.md`.

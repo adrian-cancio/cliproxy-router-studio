@@ -112,7 +112,8 @@ export async function probeChecks({ page, check, shots }) {
 
     const fields = await page.run('Object.keys(preview).sort()');
     check('test: the plugin\'s reply carries no key field of its own', () => {
-      assert.deepEqual(fields, ['changed', 'diff', 'upload', 'view', 'yaml']);
+      // `clear` is a config body like `upload` and `yaml`, which the page already holds.
+      assert.deepEqual(fields, ['changed', 'clear', 'cooling', 'diff', 'upload', 'view', 'yaml']);
     });
 
     // [config, what the page reads from it]: a key, '' for none, null when it cannot be sure.

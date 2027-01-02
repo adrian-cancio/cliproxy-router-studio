@@ -1,6 +1,7 @@
 //! What the page asks the plugin to do: analyse a config and preview staged edits.
 //! Pure functions of the request; nothing is stored, logged or sent anywhere.
 
+use crate::cooling::{self, Cooling};
 use crate::diff::{self, Line};
 use crate::edit::{self, Op};
 use crate::model::{self, Inventory, Origin, View};
@@ -37,6 +38,10 @@ pub struct Response {
     pub upload: String,
     pub changed: bool,
     pub diff: Vec<Line>,
+    /// The failures the proxy remembers that this change must make it drop.
+    pub cooling: Cooling,
+    /// The body to upload before `upload` for that, if any.
+    pub clear: Option<String>,
 }
 
 pub fn preview(req: &Request) -> Result<Response, String> {
@@ -86,7 +91,17 @@ pub fn preview(req: &Request) -> Result<Response, String> {
     if !req.host_version.is_empty() && !req.host_version.starts_with("cliproxy-rs") {
         view.warnings.extend(model::parked_alone(&after)?);
     }
+    let (cooling, clear) = if changed {
+        cooling::plan(&before, &after, &req.origin, &req.ops)?
+    } else {
+        Default::default()
+    };
+    let clear = clear
+        .map(|c| upload_body(&disk, &c, &c.render(), &req.host_version))
+        .transpose()?;
     Ok(Response {
+        cooling,
+        clear,
         view,
         diff: diff::diff(&before.lines, &after.lines),
         upload: upload_body(&disk, &after, &yaml, &req.host_version)?,

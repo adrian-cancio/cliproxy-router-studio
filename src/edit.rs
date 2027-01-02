@@ -895,6 +895,11 @@ fn set_field(text: &mut Text, group: usize, field: &str, value: &str) -> Result<
     Ok(())
 }
 
+/// Turn a group's cooling off; see [`crate::cooling`].
+pub(crate) fn set_cooling_off(text: &mut Text, group: usize) -> Result<(), String> {
+    set_field(text, group, "disable-cooling", "true")
+}
+
 pub(crate) fn set_group(
     text: &mut Text,
     group: usize,

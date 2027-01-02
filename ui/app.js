@@ -24,6 +24,10 @@ const T = {
     conflict: 'The config changed since it was loaded. Nothing was saved. It has been reloaded; make your changes again.',
     saved: 'Saved. The proxy reloaded the config.',
     savedDiffers: 'Saved, but the proxy stored the file differently than previewed. Check it, or undo.',
+    coolingForget: g => `In a routing group the proxy can remember a failure under the router’s name instead of the model. So this is saved twice: first with disable-cooling: true in ${g.length > 1 ? 'the groups' : 'the group'} ${g.join(', ')}, which makes it forget the failures it remembers there, then as shown.`,
+    coolingOthers: r => `The same groups hold other routers, whose failures are forgotten too: ${r}. A member that still fails is left out again after one try.`,
+    coolingCannot: g => `${g}: the proxy cannot be made to forget: the group is written inline, has no name, or shares its name with a provider. A model put where one failed can stay left out until the pause ends: about a minute, or much longer after a refused account.`,
+    coolingLeft: g => `Saved, but the second save failed: disable-cooling: true is still in ${g}, so failing members are not paused there. Remove that line, or undo.`,
     undone: 'The previous config is back.', nothing: 'Nothing to change.',
     migrate: 'Your config file uses an older layout. Saving from here rewrites it in the current (v8) layout, as the proxy’s own editor does.',
     badKey: 'The management key was rejected.', failed: 'Request failed', chooseFirst: 'Choose a name and a model first.',
@@ -73,6 +77,10 @@ const T = {
     conflict: 'La configuración ha cambiado desde que se cargó. No se ha guardado nada. Se ha recargado; repite tus cambios.',
     saved: 'Guardado. El proxy ha recargado la configuración.',
     savedDiffers: 'Guardado, pero el proxy escribió el fichero de forma distinta a la vista previa. Revísalo o deshaz.',
+    coolingForget: g => `En un grupo de enrutado el proxy puede recordar un fallo con el nombre del router en vez del modelo. Por eso se guarda dos veces: primero con disable-cooling: true en ${g.length > 1 ? 'los grupos' : 'el grupo'} ${g.join(', ')}, lo que le hace olvidar los fallos que recuerda ahí, y después como se ve.`,
+    coolingOthers: r => `En esos grupos hay otros routers cuyos fallos también se olvidan: ${r}. Un miembro que siga fallando se vuelve a apartar tras un intento.`,
+    coolingCannot: g => `${g}: no se puede hacer que el proxy olvide: el grupo está escrito en una línea, no tiene nombre o lo comparte con un proveedor. Un modelo puesto donde otro falló puede quedar fuera hasta que acabe la pausa: cerca de un minuto, o mucho más tras una cuenta rechazada.`,
+    coolingLeft: g => `Guardado, pero el segundo guardado falló: disable-cooling: true sigue en ${g}, así que ahí no se apartan los miembros que fallan. Quita esa línea o deshaz.`,
     undone: 'Se ha recuperado la configuración anterior.', nothing: 'No hay nada que cambiar.',
     migrate: 'Tu fichero usa un formato antiguo. Al guardar desde aquí se reescribe en el formato actual (v8), como hace el editor del propio proxy.',
     badKey: 'La clave de gestión no es válida.', failed: 'La petición ha fallado', chooseFirst: 'Elige antes un nombre y un modelo.',
@@ -336,15 +344,34 @@ const trimEnd = s => s.replace(/\s+$/, '');
 /** Same lines in the same order; indentation and blank lines are the host's business. */
 const content = s => s.split('\n').map(l => l.trim()).filter(Boolean).join('\n');
 
-/** Upload `next`, but only over the exact version it was computed from. */
+/** The proxy applies a save in the background: time for one before the next. */
+const SETTLE_MS = 1500;
+
+/** What saving does about the failures the proxy remembers. */
+function coolingNote({ cooling: { forget, others, cannot } }) {
+  return [
+    forget.length > 0 && h('p', { class: 'hint' }, [T[lang].coolingForget(forget),
+      others.length > 0 && T[lang].coolingOthers(others.join(', '))].filter(Boolean).join(' ')),
+    cannot.length > 0 && h('p', { class: 'alert' }, T[lang].coolingCannot(cannot.join(', '))),
+  ].filter(Boolean);
+}
+const coolingSection = next => {
+  const lines = coolingNote(next);
+  return lines.length ? h('div', { id: 'cooling-note' }, lines) : '';
+};
+
+/** Upload `next`, but only over the exact version it was computed from. With `clear`,
+    that goes first and `next` over it: see the plugin's `cooling`. */
 async function save(next, done) {
+  const put = (body, etag) => call(YAML_URL, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/yaml', 'If-Match': etag },
+    body,
+  });
   let res;
+  let left = false;
   try {
-    res = await call(YAML_URL, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/yaml', 'If-Match': loaded.etag },
-      body: next.upload,
-    });
+    res = await put(next.clear || next.upload, loaded.etag);
   } catch (e) {
     if (e.status !== 412) throw e;
     await load();
@@ -353,12 +380,19 @@ async function save(next, done) {
   }
   // Saved: nothing is pending any more, even if reading it back fails.
   ops = [];
+  if (next.clear) {
+    // Leaving the page now would leave cooling switched off.
+    const stay = e => e.preventDefault();
+    addEventListener('beforeunload', stay);
+    await new Promise(r => setTimeout(r, SETTLE_MS));
+    try { res = await put(next.upload, res.headers.get('etag')); } catch { left = true; } finally { removeEventListener('beforeunload', stay); }
+  }
   const before = loaded.yaml;
   const savedTag = res.headers.get('etag');
   await load();
   const exact = content(loaded.yaml) === content(next.yaml);
   undo = { yaml: before, etag: savedTag || loaded.etag };
-  say(() => t(exact ? done : 'savedDiffers'), !exact);
+  say(() => (left ? T[lang].coolingLeft(next.cooling.forget.join(', ')) : t(exact ? done : 'savedDiffers')), left || !exact);
   return true;
 }
 
@@ -382,6 +416,7 @@ function applyStaged() {
       legacy ? h('p', {}, t('migrate')) : '',
       added.length ? h('div', { id: 'new-warnings' }, h('strong', {}, t('newWarnings')), warningList(added)) : '',
       ...orderReview(next.view),
+      coolingSection(next),
       ...diffView(next.diff),
     ], t('apply'));
     if (yes) await save(next, 'saved');
@@ -395,7 +430,7 @@ function undoLast() {
     if (loaded.etag !== undo.etag) { undo = null; say(() => t('conflict'), true); return; }
     ops = [];
     const next = await askPreview({ restore: undo.yaml });
-    if (await dialog(t('diffTitle'), diffView(next.diff), t('restore'))) {
+    if (await dialog(t('diffTitle'), [coolingSection(next), ...diffView(next.diff)], t('restore'))) {
       if (await save(next, 'undone')) undo = null;
     }
   });

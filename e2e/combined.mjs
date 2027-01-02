@@ -385,7 +385,7 @@ export async function combinedChecks({ page, check, shots }) {
       assert.deepEqual(bad, []);
     });
 
-    // Last, because the proxy keeps its cooldowns across the change.
+    // Last, because it moves a member into the place that failed.
     await open(1440);
     await select('r:team-all');
     await page.tap('#inspector .act-levels');
@@ -393,7 +393,7 @@ export async function combinedChecks({ page, check, shots }) {
     await page.tap('#dialog #levels > li[data-level="1"] .act-up');
     await planned();
     const warned = await text('#dialog .behaviour');
-    check('all on: the order dialog says a change does not clear what failed', () => assert.match(warned, /right after you change the order/));
+    check('all on: the order dialog says saving makes the proxy forget what failed', () => assert.match(warned, /first makes the proxy forget it/));
     await page.tap('#confirm');
     await page.until('document.getElementById("review")', 'staged');
     await page.idle();
@@ -405,9 +405,11 @@ export async function combinedChecks({ page, check, shots }) {
       tidy(review.fits, 'review, 1440');
       assert.equal(moved['team-all>fake-codex'].calls, 0, q(moved['team-all>fake-codex']));
     });
-    // Documented proxy behaviour, not ours: the place that failed stays left out.
     const swapped = await proxy.chat('team-all', 2);
-    check('all on: right after the change the proxy still leaves out the place that failed', () => assert.deepEqual(swapped, ['HTTP 503', 'HTTP 503']));
+    check('all on: right after the change the new first choice answers from the place that failed', () => {
+      assert.deepEqual(swapped, ['codex-demo', 'codex-demo']);
+      assert.doesNotMatch(fs.readFileSync(CONFIG, 'utf8'), /disable-cooling/);
+    });
 
     await page.tap('#traffic-off');
     await page.until('document.getElementById("review")', 'staged off');

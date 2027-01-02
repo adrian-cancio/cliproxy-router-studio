@@ -24,7 +24,7 @@ Object.assign(T.en, {
   whenTitle: 'When the next level takes over',
   whenMoves: 'On a rate limit (429), a server error (5xx), a refused or unpaid account (401–403), a model that is not found (404), or a disabled account or provider. The same request goes to the next level.',
   whenStays: 'A bad request (400, 413, 422) is answered with the error. No backup is tried, unless the error says that the model is not supported.',
-  whenReturns: 'After a failure the proxy may leave that choice out for a while before using it again: about a minute after a server error; after a rate limit, as long as the provider asks (starting at a few seconds if it does not say); and much longer, half an hour or more, after a refused account or a model that is not found. It remembers this for the routing group and router name, not for the model: right after you change the order, what you put where something failed can be left out too.',
+  whenReturns: 'After a failure the proxy may leave that choice out for a while before using it again: about a minute after a server error; after a rate limit, as long as the provider asks (starting at a few seconds if it does not say); and much longer, half an hour or more, after a refused account or a model that is not found. In a routing group it can remember this under the router’s name instead of the model, so saving a change that puts a model where another may have failed first makes the proxy forget it.',
   whenAffinity: ttl => `Session affinity is on: a conversation that moved to a backup stays there after the first choice recovers, until it has been idle for ${ttl}. New conversations use the first choice.`,
   whenLimit: n => `This proxy tries at most ${n} ${n === 1 ? 'account' : 'accounts'} per request (routing.retry.max-retry-credentials), so a deeper backup may not be reached by the same request.`,
 });
@@ -49,7 +49,7 @@ Object.assign(T.es, {
   whenTitle: 'Cuándo entra el siguiente nivel',
   whenMoves: 'Con un límite de uso (429), un error del servidor (5xx), una cuenta rechazada o sin pago (401–403), un modelo que no se encuentra (404) o una cuenta o proveedor desactivados. La misma petición pasa al siguiente nivel.',
   whenStays: 'Una petición mal formada (400, 413, 422) se responde con el error. No se prueba ningún respaldo, salvo que el error diga que el modelo no está admitido.',
-  whenReturns: 'Tras un fallo, el proxy puede dejar fuera esa opción un rato antes de volver a usarla: cerca de un minuto tras un error del servidor; tras un límite de uso, lo que pida el proveedor (empezando por unos segundos si no lo dice); y mucho más, media hora o más, tras una cuenta rechazada o un modelo que no se encuentra. Lo recuerda para el grupo de enrutado y el nombre del router, no para el modelo: justo después de cambiar el orden, lo que pongas donde algo falló puede quedar fuera también.',
+  whenReturns: 'Tras un fallo, el proxy puede dejar fuera esa opción un rato antes de volver a usarla: cerca de un minuto tras un error del servidor; tras un límite de uso, lo que pida el proveedor (empezando por unos segundos si no lo dice); y mucho más, media hora o más, tras una cuenta rechazada o un modelo que no se encuentra. En un grupo de enrutado puede recordarlo con el nombre del router en vez del modelo, así que al guardar un cambio que pone un modelo donde otro pudo fallar primero se hace que el proxy lo olvide.',
   whenAffinity: ttl => `La afinidad de sesión está activada: una conversación que pasó a un respaldo se queda en él aunque la primera opción se recupere, hasta que lleve ${ttl} sin actividad. Las conversaciones nuevas usan la primera opción.`,
   whenLimit: n => `Este proxy prueba como mucho ${n} ${n === 1 ? 'cuenta' : 'cuentas'} por petición (routing.retry.max-retry-credentials), así que la misma petición puede no llegar a un respaldo más profundo.`,
 });
@@ -239,6 +239,7 @@ async function editLevels(name) {
       ...loops.map(m => h('p', { class: 'alert', id: 'loop-warning' }, T[lang].loopText(m.model, router.name))),
       next && !problem && h('h3', {}, t('planTitle')),
       next && !problem && h('ul', {}, planLines(preview.view, next.view, router.name).map(line => h('li', {}, line))),
+      ...(next && !problem ? coolingNote(next) : []),
     ].filter(Boolean));
   };
   // The confirm button reads `problem`; tell the dialog to look again.

@@ -28,10 +28,31 @@ Observed with real requests to fake upstreams on cliproxy-rs 0.4.8 and CLIProxyA
 | It recovers, with cooling on | It was used again after about 60 s following a 500, and after about 1 s (cliproxy-rs) or 10 s (Go) following a 429 without `Retry-After`. |
 | It recovers after a 401 or 404, with cooling on | Still not used 90 s later. The cliproxy-rs source leaves it out for 30 minutes after 401–403 and 12 hours after 404 (read, not timed). |
 | It recovers, with session affinity on | **A session that moved to a backup stays on it** until it has been idle for `session-affinity-ttl`; each request renews that. A new session goes to the first level. A request without a session header is matched by its text. |
-| The order is changed right after a failure, with cooling on | The proxy remembers the failure by routing group and router name, not by model. A healthy model put where one failed (500) stayed left out until the cooldown ended, about 60 s; Swapping two levels right after a failure answered HTTP 503 (seen after 403 and 500, both hosts). |
+| A member is put where another failed, with cooling on | Where a group holds one member of a router, the proxy remembers its failure under the router name, not the model. Saving from Router Studio makes it forget first ([below](#forgetting-a-failure)); edited any other way, the healthy model is left out until the pause ends. |
 | `routing.retry.max-retry-credentials` is set | It counts accounts per request, levels included: with `1`, the request that fails does not reach the backup. |
 
 Failures of one router's member did not take a shared routing group out for the other routers that use it (checked with 401, 404, 429 and 500).
+
+### Forgetting a failure
+
+A routing group is one login as far as the proxy knows. When it holds **one** member of a router, that member's failure is filed under the **router name asked for**, not the model behind it (with several members of the router in one group, each is filed under its own name): the key is (credential, name), `Scheduler::cooldowns` in cliproxy-rs (`cpa-server/src/scheduler.rs`, named by `state_model` in `cpa-core/src/registry/dynamic.rs`) and `Auth.ModelStates` in Go (`stateModelForExecution` in `sdk/cliproxy/auth/conductor_models.go`). So a swap of two levels right after a failure answered HTTP 503 with a healthy model in front: after 401–404 and 500 on both hosts, and with HTTP 429 on Go. Routers above the changed one remember its failures the same way, under their own names. Login channels and real providers are not affected: their failures are about the model they were asked for.
+
+When a saved change (an apply or an undo) puts a model in a routing group where it was not, or changes what a router above could answer, Router Studio saves **twice**:
+
+1. your change, plus `disable-cooling: true` in the routing groups concerned. Both hosts then drop what they remember for those groups (`clear_disabled_cooldowns`; `clearDisabledCooldownStates`);
+2. a second and a half later, your change as shown, which puts each line back as it was.
+
+Observed on cliproxy-rs 0.4.8 and CLIProxyAPI 8.1.41: the healthy model answered the next request, and the failing provider and the other routing groups kept their pauses (logins do not read a group's setting). The review, the undo dialog and the backup order dialog name the groups before you confirm. `POST /v0/management/reset-quota` is not used: it did not help on Go (503 after it, for every status but 429).
+
+What this does not cover:
+
+- **Other routers in the same groups** lose their pauses there too; the dialog names them. One that still fails is tried once and left out again.
+- **A request still in flight** when you save could leave the failure behind again when it ends (not tested). Switch the new member off, apply, switch it on and apply.
+- **A group written inline, without a name, or sharing its name with a provider** is not touched (both hosts read a group's settings by name); the dialog says so.
+- **The proxy applies each save in the background.** The page waits 1.5 s between the two, and for that long the groups concerned pause nothing; a proxy too busy to apply the first one in that time might not forget (not seen).
+- **Only changes saved from this page.** Editing the file, another tool, or a model changed inside a provider leaves the memory as it was.
+- **If the second save does not happen** (the page is closed, or the config changed in between), `disable-cooling: true` stays in those groups and their members are no longer paused after failing. The page says which when it can; remove the line or undo.
+- With `disable-cooling: true` kept for good instead, a request with `max-retry-credentials: 1` never reached the backup, and with everything failing, nested routers and `request-retry: 3`, one request made 40 internal calls. That is why it is not left in.
 
 ### How the editor writes it
 
