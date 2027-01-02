@@ -2,7 +2,9 @@
 
 **See and edit your [CLIProxy](https://github.com/router-for-me/CLIProxyAPI) routers as a graph.** Router Studio is a plugin that lives inside your proxy. It shows which routers call which models, through which login or provider, and lets you change that with a reviewable diff.
 
-![The graph view: three top routers over three single-model routers](docs/images/graph.png)
+![The graph view, Combined layout: three top routers share three single-model routers, each served by a login; the router called everything also calls a model from a local provider](docs/images/graph.png)
+
+<sub>`B1` marks a backup; `‖` a member that is switched off.</sub>
 
 It is an editor, not a router, and writes only your proxy's own config through the Management API. Out of the box it declares only the plugin management capability and never sees a model request; the one model request the page itself sends is the **Test** button's, when you click it. [Live traffic](#live-traffic), which you have to turn on, adds the usage capability: the proxy then hands the plugin a record *after* each request. It never changes one, and answers do not wait for it (see [what it costs](docs/LIMITATIONS.md#live-traffic)). Remove the plugin and every router keeps working.
 
@@ -60,7 +62,7 @@ Log in to your providers as you normally would, and keep at least one client API
 
 | Creating the first router | Reviewing a change |
 | --- | --- |
-| ![New router dialog](docs/images/first-router.png) | ![Diff of the config before saving](docs/images/review.png) |
+| ![New router dialog: a name, a model and where it is stored](docs/images/first-router.png) | ![Review dialog: what saving does about remembered failures, and the diff of the config](docs/images/review.png) |
 
 ## What you can build
 
