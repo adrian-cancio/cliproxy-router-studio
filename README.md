@@ -20,7 +20,7 @@ You need a CLIProxy with a management key set and plugins enabled.
 
 ### From the plugin store
 
-Once Router Studio is listed in the [official store](https://github.com/router-for-me/CLIProxyAPI-Plugins-Store), install it from your management panel's plugin store, or with:
+Router Studio is in the [official store](https://github.com/router-for-me/CLIProxyAPI-Plugins-Store): install it from your management panel's plugin store, or with:
 
 ```sh
 curl -X POST -H "Authorization: Bearer $KEY" \
@@ -190,13 +190,13 @@ The `⋯` button on a router, in the side panel or on its card, has every action
 
 ## Compatibility
 
-Plugin ABI v1, plugin id `router-studio`. Unless a row says otherwise, the checks were run on v0.3.3; v0.3.4 has the same plugin code and adds the Windows arm64 build. Backup order, live status, the Test button and live traffic are newer than v0.3.4 and not in a release: they were checked on Linux x86-64 only, with cliproxy-rs 0.4.8 and CLIProxyAPI 8.1.41.
+Plugin ABI v1, plugin id `router-studio`. The browser and save tests of v0.4.0 were run on Linux x86-64, with cliproxy-rs 0.4.8 and CLIProxyAPI (Go) 8.1.41; the other builds are only loaded.
 
 | Build | Checked |
 | --- | --- |
-| Linux x86-64 (glibc) | Full browser and save tests on CLIProxyAPI (Go) 8.1.40 and cliproxy-rs 0.4.8. |
-| Windows x86-64 | Loads and answers over the plugin ABI on Windows (CI); also inside the official 8.1.40 Windows binary under Wine. |
-| Windows arm64 | v0.3.4 loads and answers over the plugin ABI on Windows arm64 (CI); **not tried inside a proxy**. |
+| Linux x86-64 (glibc) | Full browser and save tests on CLIProxyAPI (Go) 8.1.41 and cliproxy-rs 0.4.8. |
+| Windows x86-64 | Loads and answers over the plugin ABI on Windows (CI). v0.3.3 also ran inside the official 8.1.40 Windows binary under Wine. |
+| Windows arm64 | Loads and answers over the plugin ABI on Windows arm64 (CI); **not tried inside a proxy**. |
 | Linux arm64 (glibc) | Loads and answers over the plugin ABI on arm64 (CI); **not tried inside a proxy**. |
 | macOS x86-64, arm64 | Loads and answers over the plugin ABI on macOS (CI); **not tried inside a proxy**. |
 

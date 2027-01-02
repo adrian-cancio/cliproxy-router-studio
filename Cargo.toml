@@ -1,6 +1,6 @@
 [package]
 name = "router-studio"
-version = "0.3.4"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Visual router editor for CLIProxy, as a management-only native plugin"
